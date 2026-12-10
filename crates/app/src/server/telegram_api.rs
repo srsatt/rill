@@ -3,7 +3,7 @@ async fn api_create_telegram_source(
     headers: HeaderMap,
     Json(request): Json<CreateTelegramSourceRequest>,
 ) -> Response {
-    let principal = match write_principal(&state, &headers).await {
+    let principal = match api_setup_principal(&state, &headers).await {
         Ok(principal) => principal,
         Err(response) => return response,
     };

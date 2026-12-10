@@ -45,6 +45,54 @@ mod tests {
     }
 
     #[test]
+    fn personal_tokens_are_owner_bound_and_expire() {
+        let service = service();
+        user(&service);
+        service
+            .create_user("bob", None, "another correct password", Role::User)
+            .unwrap();
+        let browser = |login, password| {
+            let session = service
+                .authenticate_at(login, password, None, None, 1_000)
+                .unwrap();
+            service
+                .principal(session.token.expose(), SessionKind::Browser, 1_001)
+                .unwrap()
+        };
+        let alice = browser("alice", "correct horse battery");
+        let bob = browser("bob", "another correct password");
+        let (token, secret) = service
+            .create_api_token(&alice, "Agent setup", ApiTokenScope::Setup, 30)
+            .unwrap();
+        assert!(service.list_api_tokens(&bob).unwrap().is_empty());
+        assert!(!service.revoke_api_token(&bob, &token.id).unwrap());
+        let bearer = service
+            .api_token_principal(secret.expose(), ApiTokenScope::Setup)
+            .unwrap();
+        assert_eq!(bearer.user.id, alice.user.id);
+        assert!(bearer.require_admin().is_err());
+        assert!(service.list_api_tokens(&bearer).is_err());
+        let connection = service.pool.connection().unwrap();
+        let stored: Vec<u8> = connection
+            .query_row("SELECT token_hash FROM personal_api_tokens", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(stored, hash_secret(secret.expose().as_bytes()).to_vec());
+        connection
+            .execute(
+                "UPDATE personal_api_tokens SET created_at=1,expires_at=2 WHERE id=?1",
+                [&token.id],
+            )
+            .unwrap();
+        drop(connection);
+        assert!(matches!(
+            service.api_token_principal(secret.expose(), ApiTokenScope::Read),
+            Err(AuthError::InvalidSession)
+        ));
+    }
+
+    #[test]
     fn pairing_is_single_use_and_token_is_not_stored() {
         let service = service();
         let user = user(&service);

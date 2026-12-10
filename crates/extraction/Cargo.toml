@@ -8,6 +8,7 @@ rust-version.workspace = true
 [dependencies]
 ammonia.workspace = true
 chrono.workspace = true
+html-extractor = { git = "https://github.com/firecrawl/html-extractor.git", rev = "0a2b7432a20e356c2254f17e1b0acb2e79d88917" }
 rill-dedup = { path = "../dedup" }
 rill-domain = { path = "../domain" }
 rill-source-api = { path = "../source-api" }

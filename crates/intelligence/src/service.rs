@@ -3,18 +3,30 @@ impl IntelligenceService {
         pool: DbPool,
         embedding: Arc<dyn EmbeddingProvider>,
         summary: Arc<dyn SummaryProvider>,
-        _recommendation: Option<Arc<dyn RecommendationProvider>>,
+        recommendation: Option<Arc<dyn RecommendationProvider>>,
     ) -> Self {
         Self {
             jobs: JobQueue::new(pool.clone()),
             pool,
             embedding,
             summary,
+            recommendation,
+            ranking_cache: Arc::new(std::sync::Mutex::new(RankingCache::default())),
+            decisions: None,
+            decision_exclude_below: None,
+            decision_allow_private: false,
             cluster_window_seconds: 72 * 60 * 60,
             cluster_threshold: 0.82,
             preference_refit_batch_size: 5,
             preference_fit_window: 500,
         }
+    }
+
+    pub fn configure_decisions(mut self, provider: Option<Arc<DecisionsProvider>>, exclude_below: Option<f64>, allow_private: bool) -> Self {
+        self.decisions = provider;
+        self.decision_exclude_below = exclude_below;
+        self.decision_allow_private = allow_private;
+        self
     }
 
     pub fn configure_preference_model(mut self, refit_batch_size: usize, fit_window: usize) -> Self {
@@ -26,6 +38,16 @@ impl IntelligenceService {
     pub async fn process_summary(&self, document_id: &str) -> Result<(), IntelligenceError> {
         let document = self.load_document(document_id)?;
         let source_instructions = self.source_processing_instructions(document_id)?;
+        let summary_settings = self.pool.with_connection(|connection| document_summary_settings(connection, document_id))?;
+        let local_summary = rill_model_api::ExtractiveSummaryProvider;
+        let default_enabled = source_instructions.is_empty() || source_instructions.iter().any(|(id, prompt)|
+            prompt.is_empty() && summary_settings.iter().find(|(source_id, _)| source_id == id).is_none_or(|(_, enabled)| *enabled)
+        );
+        let summary: &dyn SummaryProvider = if default_enabled {
+            self.summary.as_ref()
+        } else {
+            &local_summary
+        };
         let has_unprompted_source = source_instructions.iter().any(|(_, prompt)| prompt.is_empty());
         let request = |custom_instruction: Option<String>| SummaryRequest {
             title: document.title.clone(),
@@ -37,27 +59,43 @@ impl IntelligenceService {
             custom_instruction,
         };
         let mut selected = if source_instructions.is_empty() || has_unprompted_source {
-            Some(self.summary.summarize(request(None)).await?)
+            Some(summary.summarize(request(None)).await?)
         } else {
             None
         };
+        let mut selected_identity = summary.identity();
+        let mut selected_is_ai = selected.is_some() && default_enabled;
         let mut inclusion = Vec::new();
         for (source_id, prompt) in source_instructions
             .iter()
             .filter(|(_, prompt)| !prompt.is_empty())
         {
-            let response = self
-                .summary
+            let enabled = summary_settings.iter().find(|(id, _)| id == source_id).is_none_or(|(_, enabled)| *enabled);
+            let source_summary: &dyn SummaryProvider = if enabled { self.summary.as_ref() } else { &local_summary };
+            let mut response = source_summary
                 .summarize(request(Some(prompt.clone())))
                 .await?;
+            let decisions_active = self.decisions.is_some() && self.decision_exclude_below.is_some()
+                && (document.visibility_scope == "public" || self.decision_allow_private);
+            if !enabled && !decisions_active {
+                response.include = self.summary.summarize(request(Some(prompt.clone()))).await?.include;
+            }
+            response.include = self.decision_inclusion(&document, &format!("source:{source_id}"), prompt, response.include).await?;
             inclusion.push((source_id.clone(), response.include));
-            if response.include && selected.is_none() {
+            if response.include && (selected.is_none() || (enabled && !selected_is_ai)) {
                 selected = Some(response);
+                selected_identity = source_summary.identity();
+                selected_is_ai = enabled;
             }
         }
         let Some(response) = selected else {
             self.pool.with_connection(|connection| {
                 let transaction = connection.unchecked_transaction()?;
+                if !document_matches_current(&transaction, &document)?
+                    || document_source_prompts(&transaction, document_id)? != source_instructions
+                    || document_summary_settings(&transaction, document_id)? != summary_settings {
+                    return Ok(());
+                }
                 for (source_id, included) in inclusion {
                     transaction.execute(
                         "UPDATE document_curators SET included=?3
@@ -92,10 +130,19 @@ impl IntelligenceService {
                 "summary provider returned empty text".into(),
             ));
         }
-        let identity = self.summary.identity();
-        let topics = normalize_topics(response.tags);
+        let identity = selected_identity;
+        let mut topics = normalize_topics(response.tags);
+        let decision = self.classify_document(&document, "document", None).await?;
+        if decision.is_some() {
+            topics.retain(|topic| !["technology", "ai", "world", "science", "business", "culture", "health", "environment"].contains(&topic.label.as_str()));
+        }
         self.pool.with_connection(|connection| {
             let transaction = connection.unchecked_transaction()?;
+            if !document_matches_current(&transaction, &document)?
+                || document_source_prompts(&transaction, document_id)? != source_instructions
+                || document_summary_settings(&transaction, document_id)? != summary_settings {
+                return Ok(());
+            }
             for (source_id, included) in inclusion {
                 transaction.execute(
                     "UPDATE document_curators SET included=?3
@@ -143,45 +190,125 @@ impl IntelligenceService {
                     ],
                 )?;
             }
+            transaction.execute("DELETE FROM document_topics WHERE document_id=?1 AND provider LIKE '%:decisions'", [document_id])?;
+            if let Some(provider) = self.decisions.as_ref().filter(|_| document.visibility_scope == "public" || self.decision_allow_private) {
+                let identity = provider.identity();
+                let topic_provider = format!("{}:decisions", identity.provider);
+                if let Some((label, probability)) = decision.as_ref().and_then(|result| result.probabilities.iter().max_by(|a, b| a.1.total_cmp(b.1))) {
+                    transaction.execute("INSERT INTO document_topics(document_id, topic, confidence, provider, model, model_version, input_checksum) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)", params![document_id, label, probability, &topic_provider, &identity.model, &identity.version, &document.input_checksum])?;
+                }
+            }
             transaction.commit()
         })?;
-        self.process_user_presentations(&document).await?;
+        if summary_settings.is_empty() || summary_settings.iter().any(|(_, enabled)| *enabled) {
+            self.process_user_presentations(&document).await?;
+        }
         self.invalidate_recommendations(None)?;
         Ok(())
+    }
+
+    async fn decision_inclusion(
+        &self,
+        document: &StoredDocument,
+        context: &str,
+        instruction: &str,
+        existing: bool,
+    ) -> Result<bool, IntelligenceError> {
+        let Some(threshold) = self.decision_exclude_below.filter(|_| self.decisions.is_some() && (document.visibility_scope == "public" || self.decision_allow_private)) else {
+            return Ok(existing);
+        };
+        Ok(self.classify_document(document, context, Some(instruction)).await?
+            .and_then(|decision| decision.exclusion_probability)
+            .is_none_or(|probability| probability <= 1.0 - threshold))
+    }
+
+    async fn classify_document(
+        &self,
+        document: &StoredDocument,
+        context: &str,
+        instruction: Option<&str>,
+    ) -> Result<Option<DecisionsResult>, IntelligenceError> {
+        let Some(provider) = self.decisions.as_ref().filter(|_| document.visibility_scope == "public" || self.decision_allow_private) else {
+            return Ok(None);
+        };
+        let identity = provider.identity();
+        let input = format!("Title: {}\n\n{}", document.title, bounded_text(&document.body_text, 10_000));
+        let input_checksum = Sha256::digest(input.as_bytes()).to_vec();
+        let policy_checksum = Sha256::digest(format!("rill-decisions-v3\0{}", instruction.unwrap_or(""))).to_vec();
+        let cached: Option<String> = self.pool.with_connection(|connection| {
+            connection.query_row(
+                "SELECT answers_json FROM decision_audit WHERE document_id=?1 AND context=?2 AND input_checksum=?3 AND policy_checksum=?4 AND provider=?5 AND model=?6 AND model_version=?7",
+                params![&document.id, context, &input_checksum, &policy_checksum, &identity.provider, &identity.model, &identity.version],
+                |row| row.get(0),
+            ).optional()
+        })?;
+        if let Some(result) = cached.and_then(|value| serde_json::from_str(&value).ok()) {
+            return Ok(Some(result));
+        }
+        let result = match provider.classify(&input, instruction).await {
+            Ok(result) => result,
+            Err(error) => {
+                let error_class = match &error {
+                    ModelError::Unavailable(message) if message == "decision refused" => "refused",
+                    ModelError::InvalidOutput(_) => "invalid_output",
+                    _ => "request_failed",
+                };
+                self.pool.with_connection(|connection| {
+                    connection.execute("INSERT INTO decision_failures(document_id, context, provider, model, error_class) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(document_id, context, provider, model, error_class) DO UPDATE SET attempts=attempts+1, updated_at=unixepoch()", params![&document.id, context, &identity.provider, &identity.model, error_class])?;
+                    Ok::<_, rusqlite::Error>(())
+                })?;
+                warn!(%error, "article classification unavailable");
+                return Ok(None);
+            }
+        };
+        let answers = serde_json::to_string(&result)?;
+        let input_tokens = i64::try_from(result.input_tokens)
+            .map_err(|_| IntelligenceError::Invalid("decision token count is too large".into()))?;
+        self.pool.with_connection(|connection| {
+            connection.execute(
+                "INSERT OR REPLACE INTO decision_audit(document_id, context, input_checksum, policy_checksum, provider, model, model_version, answers_json, input_tokens) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                params![&document.id, context, &input_checksum, &policy_checksum, &identity.provider, &identity.model, &identity.version, answers, input_tokens],
+            )?;
+            Ok::<_, rusqlite::Error>(())
+        })?;
+        Ok(Some(result))
     }
 
     async fn process_user_presentations(
         &self,
         document: &StoredDocument,
     ) -> Result<(), IntelligenceError> {
-        let users = self.pool.with_connection(|connection| {
-            let mut statement = connection.prepare(
-                "SELECT ups.user_id, ups.processing_prompt
-                 FROM user_product_state ups
-                 WHERE trim(ups.processing_prompt) != '' AND EXISTS (
-                   SELECT 1 FROM document_access da WHERE da.document_id=?1
-                     AND (da.user_id IS NULL OR da.user_id=ups.user_id)
-                 ) ORDER BY ups.user_id",
-            )?;
-            statement
-                .query_map([&document.id], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?
-                .collect::<rusqlite::Result<Vec<_>>>()
-        })?;
+        let users = self.pool.with_connection(|connection| document_user_prompts(connection, &document.id))?;
+        let source_instructions = self.pool.with_connection(|connection| document_source_prompts(connection, &document.id))?;
+        let summary_settings = self.pool.with_connection(|connection| document_summary_settings(connection, &document.id))?;
         let identity = self.summary.identity();
         let mut presentations = Vec::with_capacity(users.len());
-        for (user_id, user_prompt) in users {
-            let source_prompts = self.source_processing_instructions_for_user(&document.id, &user_id)?;
+        for (user_id, user_prompt, language) in &users {
+            let enabled = self.pool.with_connection(|connection| connection.query_row(
+                "SELECT EXISTS(SELECT 1 FROM document_curators dc LEFT JOIN source_instances si ON si.id=dc.source_instance_id
+                 WHERE dc.document_id=?1 AND dc.included=1 AND coalesce(si.summary_enabled, 1)=1
+                   AND (dc.source_instance_id IS NULL OR EXISTS (SELECT 1 FROM source_access sa
+                     WHERE sa.source_instance_id=dc.source_instance_id AND (sa.user_id IS NULL OR sa.user_id=?2))))",
+                params![document.id, user_id], |row| row.get::<_, bool>(0)
+            ))?;
+            if !enabled {
+                continue;
+            }
+            let source_prompts = self.source_processing_instructions_for_user(&document.id, user_id)?;
             let source_prompt = source_prompts
                 .into_iter()
                 .filter(|prompt| !prompt.is_empty())
                 .collect::<Vec<_>>()
                 .join("\n\n");
-            let custom_instruction = format!(
+            let filter_instruction = format!(
                 "User-wide instructions:\n{}\n\nSource-specific instructions:\n{}",
                 user_prompt,
                 if source_prompt.is_empty() { "none" } else { &source_prompt }
             );
-            let response = self.summary.summarize(SummaryRequest {
+            let custom_instruction = if language.is_empty() { filter_instruction.clone() } else {
+                format!("User-wide instructions:\n{user_prompt}\nWrite the summary in {language}.\n\nSource-specific instructions:\n{}", if source_prompt.is_empty() { "none" } else { &source_prompt })
+            };
+            let mut response = self.summary.summarize(SummaryRequest {
                 title: document.title.clone(),
                 source: document.publisher.clone(),
                 author: document.author.clone(),
@@ -190,16 +317,23 @@ impl IntelligenceService {
                 text: bounded_text(&document.body_text, 32_000),
                 custom_instruction: Some(bounded_text(&custom_instruction, 8_000)),
             }).await?;
+            response.include = self.decision_inclusion(document, &format!("user:{user_id}"), &filter_instruction, response.include).await?;
             let text = response.text.split_whitespace().collect::<Vec<_>>().join(" ");
             if text.is_empty() {
                 return Err(IntelligenceError::Invalid(
                     "summary provider returned empty user presentation".into(),
                 ));
             }
-            presentations.push((user_id, response.include, text));
+            presentations.push((user_id.clone(), response.include, text));
         }
         self.pool.with_connection(|connection| {
             let transaction = connection.unchecked_transaction()?;
+            if !document_matches_current(&transaction, document)?
+                || document_user_prompts(&transaction, &document.id)? != users
+                || document_source_prompts(&transaction, &document.id)? != source_instructions
+                || document_summary_settings(&transaction, &document.id)? != summary_settings {
+                return Ok(());
+            }
             transaction.execute(
                 "DELETE FROM user_document_presentations WHERE document_id=?1",
                 [&document.id],
@@ -231,17 +365,7 @@ impl IntelligenceService {
         &self,
         document_id: &str,
     ) -> Result<Vec<(String, String)>, IntelligenceError> {
-        let connection = self.pool.connection()?;
-        let mut statement = connection.prepare(
-            "SELECT DISTINCT coalesce(dc.source_instance_id, ''),
-             coalesce(si.processing_prompt, '')
-             FROM document_curators dc
-             LEFT JOIN source_instances si ON si.id=dc.source_instance_id
-             WHERE dc.document_id=?1
-             ORDER BY dc.source_instance_id",
-        )?;
-        let rows = statement.query_map([document_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
-        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+        Ok(self.pool.with_connection(|connection| document_source_prompts(connection, document_id))?)
     }
 
     fn source_processing_instructions_for_user(
@@ -295,8 +419,12 @@ impl IntelligenceService {
         }
         let identity = self.embedding.identity();
         let vector_bytes = encode_vector(&output.vector);
-        self.pool.with_connection(|connection| {
-            connection.execute(
+        let stored = self.pool.with_connection(|connection| {
+            let transaction = connection.unchecked_transaction()?;
+            if !document_matches_current(&transaction, &document)? {
+                return Ok(false);
+            }
+            transaction.execute(
                 "INSERT INTO embedding_records(id, provider, model, model_version, dimension,
                  input_checksum, entity_type, entity_id, vector_f32le)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'document', ?7, ?8)
@@ -313,8 +441,13 @@ impl IntelligenceService {
                     document.id,
                     vector_bytes
                 ],
-            )
+            )?;
+            transaction.commit()?;
+            Ok(true)
         })?;
+        if !stored {
+            return Ok(());
+        }
         clustering::cluster_document(self, &document, &output.vector, &identity)?;
         self.invalidate_recommendations(None)?;
         self.enqueue_preference_refits_for_document(&document.id);

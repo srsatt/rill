@@ -18,28 +18,21 @@ async fn load_stream_feed(
     page: u32,
     page_size: usize,
 ) -> Result<FeedPageModel, Response> {
-    let requested = usize::try_from(page)
-        .unwrap_or(usize::MAX)
-        .saturating_mul(page_size)
-        .saturating_add(1)
-        .min(101);
+    let unread = ui_mode.ends_with("-unread");
+    let (ranked, ranking_pending) = if unread {
+        state.intelligence.rank_unread_stream_background(user_id, slug, 100, ui_mode).await
+    } else {
+        state.intelligence.rank_stream_background(user_id, slug, 100, ui_mode).await
+    }.map_err(intelligence_error)?;
     let intelligence = state.intelligence.clone();
     let user_id_owned = user_id.to_owned();
-    let slug_owned = slug.to_owned();
-    let ui_mode_owned = ui_mode.to_owned();
     let loaded = tokio::task::spawn_blocking(move || {
         let streams = intelligence.list_streams(&user_id_owned)?;
-        let ranked = intelligence.rank_stream_now(
-            &user_id_owned,
-            &slug_owned,
-            requested,
-            &ui_mode_owned,
-        )?;
         let preferences = intelligence.user_preferences(&user_id_owned)?;
-        Ok::<_, IntelligenceError>((streams, ranked, preferences))
+        Ok::<_, IntelligenceError>((streams, preferences))
     })
     .await;
-    let (streams, ranked, preferences) = match loaded {
+    let (streams, preferences) = match loaded {
         Ok(Ok(loaded)) => loaded,
         Ok(Err(error)) => return Err(intelligence_error(error)),
         Err(error) => {
@@ -76,23 +69,38 @@ async fn load_stream_feed(
         stories: stories.into_iter().map(story_card).collect(),
         username: username.to_owned(),
         font_family: preferences.font_family,
+        ranking_pending,
+        unread,
         page,
         previous_page: (page > 1).then_some(page - 1),
         next_page: has_next.then_some(page + 1),
     })
 }
 
+fn shell_streams(state: &AppState, user_id: &str) -> Vec<StreamLink> {
+    match state.intelligence.list_streams(user_id) {
+        Ok(streams) => streams.into_iter().map(|stream| StreamLink { name: stream.name, slug: stream.slug }).collect(),
+        Err(failure) => {
+            warn!(error = %failure, "sidebar streams unavailable");
+            Vec::new()
+        }
+    }
+}
+
 fn story_page_model(
     detail: StoryDetailView,
     username: String,
     font_family: String,
+    streams: Vec<StreamLink>,
     reader: bool,
 ) -> StoryPageModel {
     StoryPageModel {
         title: detail.representative.title.clone(),
+        streams,
         username,
         font_family,
         story_id: detail.story_id,
+        topics: detail.topics,
         representative: story_variant_model(detail.representative),
         variants: detail
             .variants
@@ -214,8 +222,10 @@ fn story_card(hit: RankedStory) -> StoryCardModel {
             .map(|date| date.to_rfc3339())
             .unwrap_or_default(),
         read: hit.read,
+        favorite: hit.favorite,
+        feedback: hit.feedback,
         coverage_count: hit.coverage,
-        reading_minutes: word_count.div_ceil(200).max(1) as u32,
+        reading_minutes: word_count.div_ceil(200) as u32,
         tags: hit.topics,
     }
 }
@@ -249,6 +259,8 @@ mod view_model_tests {
             source_ids: vec!["source-1".into()],
             published_at: None,
             read: true,
+            favorite: true,
+            feedback: None,
             coverage: 1,
             topics: Vec::new(),
             score: 0.0,
@@ -299,6 +311,8 @@ mod view_model_tests {
             source_ids: vec!["source-1".into()],
             published_at: None,
             read: false,
+            favorite: false,
+            feedback: None,
             coverage: 1,
             topics: Vec::new(),
             score: 0.0,

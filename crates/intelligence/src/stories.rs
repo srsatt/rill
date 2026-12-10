@@ -52,6 +52,7 @@ pub struct StoryLinkView {
 #[serde(rename_all = "camelCase")]
 pub struct StoryDetailView {
     pub story_id: String,
+    pub topics: Vec<String>,
     pub representative: StoryVariantView,
     pub variants: Vec<StoryVariantView>,
     pub coverage_count: u32,
@@ -128,7 +129,6 @@ impl IntelligenceService {
         story_ids: &[String],
         context: &str,
     ) -> Result<Vec<RankedStory>, IntelligenceError> {
-        let preferences = self.user_preferences(user_id)?;
         let mut stories = Vec::with_capacity(story_ids.len());
         let mut seen = HashSet::new();
         for story_id in story_ids.iter().take(200) {
@@ -139,11 +139,6 @@ impl IntelligenceService {
                 Ok(detail) => detail,
                 Err(IntelligenceError::NotFound) => continue,
                 Err(error) => return Err(error),
-            };
-            let topics = if preferences.ai_free_mode {
-                Vec::new()
-            } else {
-                self.story_topics(&detail.story_id)?
             };
             let mut source_ids = detail
                 .variants
@@ -164,8 +159,10 @@ impl IntelligenceService {
                 source_ids,
                 published_at: detail.representative.published_at,
                 read: detail.read,
+                favorite: detail.favorite,
+                feedback: detail.explicit_feedback,
                 coverage: detail.coverage_count,
-                topics,
+                topics: detail.topics,
                 score: 0.0,
                 explanation: json!({"context": context}),
             });
@@ -210,10 +207,18 @@ impl IntelligenceService {
             "SELECT d.id, d.title,
              coalesce((SELECT udp.summary_text FROM user_document_presentations udp
                WHERE udp.user_id=?2 AND udp.document_id=d.id AND udp.included=1
-                 AND udp.input_checksum=d.exact_content_hash),
+                 AND udp.input_checksum=d.exact_content_hash AND EXISTS (
+                   SELECT 1 FROM document_curators dc LEFT JOIN source_instances si ON si.id=dc.source_instance_id
+                   WHERE dc.document_id=d.id AND dc.included=1 AND coalesce(si.summary_enabled, 1)=1
+                     AND (dc.source_instance_id IS NULL OR EXISTS (SELECT 1 FROM source_access sa
+                       WHERE sa.source_instance_id=dc.source_instance_id AND (sa.user_id IS NULL OR sa.user_id=?2))))),
              (SELECT su.summary_text FROM summaries su
                WHERE su.entity_type='document' AND su.entity_id=d.id
-                 AND su.input_checksum=d.exact_content_hash
+                 AND su.input_checksum=d.exact_content_hash AND EXISTS (
+                   SELECT 1 FROM document_curators dc LEFT JOIN source_instances si ON si.id=dc.source_instance_id
+                   WHERE dc.document_id=d.id AND dc.included=1 AND coalesce(si.summary_enabled, 1)=1
+                     AND (dc.source_instance_id IS NULL OR EXISTS (SELECT 1 FROM source_access sa
+                       WHERE sa.source_instance_id=dc.source_instance_id AND (sa.user_id IS NULL OR sa.user_id=?2))))
                ORDER BY su.created_at DESC LIMIT 1), substr(d.body_text, 1, 600)),
              d.body_text, d.sanitized_html, d.canonical_url,
              (SELECT cu.original_url FROM canonical_urls cu
@@ -276,6 +281,11 @@ impl IntelligenceService {
         let latest_published_at = variants.iter().filter_map(|item| item.published_at).max();
         Ok(StoryDetailView {
             story_id: story_id.to_owned(),
+            topics: if preferences.ai_free_mode {
+                Vec::new()
+            } else {
+                self.story_topics(story_id)?
+            },
             representative,
             coverage_count: u32::try_from(variants.len()).unwrap_or(u32::MAX),
             variants,
@@ -331,12 +341,16 @@ impl IntelligenceService {
         self.representative_document_id(user_id, story_id)?;
         self.pool.with_connection(|connection| {
             let transaction = connection.unchecked_transaction()?;
+            let read_version: i64 = transaction.query_row(
+                "UPDATE read_state_clock SET version=version+1 WHERE id=1 RETURNING version",
+                [], |row| row.get(0),
+            )?;
             transaction.execute(
-                "INSERT INTO user_story_state(user_id, story_id, selected_document_id, read_at)
-                 VALUES (?1, ?2, NULL, CASE WHEN ?3 THEN unixepoch() END)
+                "INSERT INTO user_story_state(user_id, story_id, selected_document_id, read_at, read_version)
+                 VALUES (?1, ?2, NULL, CASE WHEN ?3 THEN unixepoch() END, ?4)
                  ON CONFLICT(user_id, story_id) DO UPDATE SET
-                 read_at=CASE WHEN ?3 THEN unixepoch() END, updated_at=unixepoch()",
-                params![user_id, story_id, read],
+                 read_at=CASE WHEN ?3 THEN unixepoch() END, read_version=excluded.read_version, updated_at=unixepoch()",
+                params![user_id, story_id, read, read_version],
             )?;
             transaction.execute(
                 "DELETE FROM recommendation_runs WHERE user_id=?1",

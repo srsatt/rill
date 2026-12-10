@@ -1,3 +1,7 @@
+import { render } from "solid-js/web";
+import { streamLinks } from "./components/ModernShell";
+import { activateStreamColors } from "./enhancements/modern";
+
 interface ActionView {
   id: string;
   name: string;
@@ -21,11 +25,14 @@ interface StreamView {
   filter: StreamFilter;
 }
 
+interface DigestSchedule { id: string; streamSlug: string; cron: string; timezone: string; topN: number; enabled: boolean; nextRunAt: number; }
+
 interface UserPreferences {
   aiFreeMode: boolean;
   streamMembershipMode: "multiple" | "exclusive";
   fontFamily: "sans" | "serif";
   processingPrompt: string;
+  summaryLanguage: string;
 }
 
 let draggedStreamSlug = "";
@@ -75,15 +82,14 @@ function collectionRow(title: string, subtitle: string, select: () => void): HTM
   const row = node("button");
   row.type = "button";
   row.className = "settings-list-row";
-  row.setAttribute("role", "option");
-  row.setAttribute("aria-selected", "false");
+  row.setAttribute("aria-pressed", "false");
   row.append(node("strong", title), node("span", subtitle));
   row.addEventListener("click", select);
   return row;
 }
 
 function selectRow(list: HTMLElement, row: HTMLElement): void {
-  list.querySelectorAll<HTMLElement>("[role=option]").forEach((item) => item.setAttribute("aria-selected", String(item === row)));
+  list.querySelectorAll<HTMLElement>(".settings-list-row").forEach((item) => item.setAttribute("aria-pressed", String(item === row)));
 }
 
 function actionDetail(action: ActionView, reload: () => Promise<void>): HTMLElement {
@@ -127,6 +133,16 @@ function streamDetail(stream: StreamView, reload: () => Promise<void>): HTMLElem
     node("p", stream.semanticDescription || (stream.slug === "all" ? "Every story in one complete view." : "A broad reading lane.")),
     node("p", stream.rankingInstruction ? `Ranking: ${stream.rankingInstruction}` : "Default ranking"),
   );
+  const colorLabel = node("label", "Stream color"); colorLabel.className = "stream-color-label";
+  const color = node("input"); color.type = "color"; color.value = "#4f46e5"; color.disabled = true; colorLabel.append(color);
+  const colorStatus = node("span"); colorStatus.role = "status"; colorLabel.append(colorStatus); detail.append(colorLabel);
+  void api("/api/v1/stream-colors").then(async (response) => { if (!response.ok) throw new Error("request failed"); const colors = await response.json() as Record<string, string>; if (colors[stream.slug]) color.value = colors[stream.slug]; color.disabled = false; }).catch(() => { colorStatus.textContent = "Color could not be loaded."; });
+  color.addEventListener("change", async () => {
+    color.disabled = true;
+    try { const response = await api(`/api/v1/streams/${encodeURIComponent(stream.slug)}/color`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ color: color.value }) }); if (!response.ok) throw new Error("request failed"); colorStatus.textContent = "Saved."; }
+    catch { colorStatus.textContent = "Color could not be saved."; }
+    finally { color.disabled = false; }
+  });
   if (stream.slug === "all") return detail;
 
   const form = node("form");
@@ -170,6 +186,90 @@ function streamDetail(stream: StreamView, reload: () => Promise<void>): HTMLElem
     if (response.ok) await reload(); else report("Stream could not be deleted.");
   });
   detail.append(form);
+  const digest = node("section"); digest.className = "stream-digest-settings";
+  const heading = node("h3", "Digest");
+  const digestForm = node("form"); digestForm.className = "admin-form";
+  const enabledLabel = node("label"); enabledLabel.className = "checkbox-label";
+  const enabled = node("input"); enabled.type = "checkbox"; enabled.name = "enabled";
+  enabled.disabled = true;
+  enabledLabel.append(enabled, document.createTextNode(" Enable digest for this stream"));
+  const fields = node("div"); fields.className = "admin-form";
+  const cron = node("input"); cron.name = "cron"; cron.value = "0 8,18 * * *"; cron.required = true;
+  const timezone = node("input"); timezone.name = "timezone"; timezone.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; timezone.required = true;
+  const descriptionLabel = node("label", "Describe the schedule");
+  const description = node("input"); description.placeholder = "Every morning at 8"; description.maxLength = 500; descriptionLabel.append(description);
+  const interpret = node("button", "Interpret schedule"); interpret.type = "button"; interpret.className = "secondary-action";
+  const interpretation = node("p"); interpretation.role = "status";
+  const advanced = node("details"); advanced.className = "advanced-options"; advanced.append(node("summary", "Manual schedule"));
+  const cronLabel = node("label", "Schedule (minute hour day month weekday)"); cronLabel.append(cron); advanced.append(cronLabel);
+  const limit = node("input"); limit.type = "number"; limit.name = "topN"; limit.min = "1"; limit.max = "50"; limit.value = "5"; limit.required = true;
+  const limitMode = node("select");
+  for (const [value, text] of [["limited", "Choose a limit"], ["all", "All available items"]]) { const option = node("option", text); option.value = value; limitMode.append(option); }
+  const limitLabel = node("label", "Maximum articles"); limitLabel.append(limit);
+  fields.append(descriptionLabel, interpret, interpretation, advanced);
+  for (const [text, control] of [["Time zone", timezone], ["Articles per digest", limitMode]] as const) {
+    const label = node("label", text); label.append(control); fields.append(label);
+  }
+  fields.append(limitLabel);
+  const saveDigest = node("button", "Save digest settings"); saveDigest.type = "submit"; saveDigest.className = "primary-action";
+  const status = node("p"); status.role = "status";
+  const nextRun = node("p"); nextRun.className = "field-help"; nextRun.hidden = true;
+  let schedule: DigestSchedule | undefined;
+  let interpretedDescription = "";
+  let manualScheduleEdited = false;
+  const showNextRun = () => {
+    nextRun.hidden = !schedule?.enabled || !enabled.checked || cron.value !== schedule.cron || timezone.value !== schedule.timezone;
+    if (!nextRun.hidden && schedule) {
+      try {
+        const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: schedule.timezone }).format(new Date(schedule.nextRunAt * 1000));
+        nextRun.textContent = `Next scheduled: ${date} (${schedule.timezone})`;
+      } catch { nextRun.hidden = true; }
+    }
+  };
+  const syncFields = () => { fields.hidden = !enabled.checked; limitLabel.hidden = limitMode.value === "all"; cron.disabled = timezone.disabled = limitMode.disabled = !enabled.checked; limit.disabled = !enabled.checked || limitMode.value === "all"; showNextRun(); };
+  syncFields();
+  enabled.addEventListener("change", syncFields);
+  limitMode.addEventListener("change", syncFields);
+  cron.addEventListener("input", () => { manualScheduleEdited = true; showNextRun(); }); timezone.addEventListener("input", showNextRun);
+  description.addEventListener("input", () => { manualScheduleEdited = false; interpretation.textContent = ""; });
+  interpret.addEventListener("click", async () => {
+    interpret.disabled = true; interpretation.textContent = "";
+    const requestedDescription = description.value.trim(); const requestedTimezone = timezone.value;
+    try {
+      const response = await api("/api/v1/digest-schedules/interpret", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ description: requestedDescription, timezone: requestedTimezone }) });
+      if (!response.ok) throw new Error("request failed");
+      if (description.value.trim() !== requestedDescription || timezone.value !== requestedTimezone) { interpretation.textContent = "Schedule changed. Interpret it again."; return; }
+      const result = await response.json() as { cron: string; nextRunAt: number }; cron.value = result.cron; showNextRun();
+      interpretedDescription = requestedDescription; manualScheduleEdited = false;
+      const next = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: timezone.value }).format(new Date(result.nextRunAt * 1000));
+      interpretation.textContent = `Next scheduled: ${next} (${timezone.value})`; advanced.open = true;
+    } catch { interpretation.textContent = "Could not interpret the schedule. Enter it manually."; advanced.open = true; cron.focus(); }
+    finally { interpret.disabled = false; }
+  });
+  digestForm.append(enabledLabel, fields, nextRun, saveDigest, status); digest.append(heading, digestForm); detail.append(digest);
+  saveDigest.disabled = true;
+  void api("/api/v1/digest-schedules").then(async (response) => {
+    if (!response.ok) throw new Error("request failed");
+    schedule = ((await response.json()) as DigestSchedule[]).find((item) => item.streamSlug === stream.slug);
+    if (schedule) { enabled.checked = schedule.enabled; cron.value = schedule.cron; timezone.value = schedule.timezone; limitMode.value = schedule.topN === 0 ? "all" : "limited"; if (schedule.topN !== 0) limit.value = String(schedule.topN); }
+    syncFields(); enabled.disabled = false; saveDigest.disabled = false;
+  }).catch(() => { status.textContent = "Digest settings could not be loaded."; });
+  digestForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (enabled.checked && description.value.trim() && description.value.trim() !== interpretedDescription && !manualScheduleEdited) { interpretation.textContent = "Interpret the schedule or enter it manually before saving."; description.focus(); return; }
+    saveDigest.disabled = true;
+    try {
+      const response = enabled.checked
+        ? await api("/api/v1/digest-schedules", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ streamSlug: stream.slug, cron: cron.value, timezone: timezone.value, topN: limitMode.value === "all" ? 0 : Number(limit.value) }) })
+        : schedule?.enabled ? await api(`/api/v1/digest-schedules/${encodeURIComponent(schedule.id)}`, { method: "DELETE" }) : null;
+      if (response && !response.ok) throw new Error("request failed");
+      if (enabled.checked && response) schedule = await response.json() as DigestSchedule;
+      else if (schedule) schedule.enabled = false;
+      showNextRun();
+      status.textContent = "Saved.";
+    } catch { status.textContent = "Digest settings could not be saved. Check the schedule and time zone."; }
+    finally { saveDigest.disabled = false; }
+  });
   return detail;
 }
 
@@ -239,7 +339,8 @@ function activatePreferences(): void {
   const membership = form.elements.namedItem("streamMembershipMode");
   const fontFamily = form.elements.namedItem("fontFamily");
   const processingPrompt = form.elements.namedItem("processingPrompt");
-  if (!(aiFree instanceof HTMLInputElement) || !(membership instanceof HTMLSelectElement) || !(fontFamily instanceof HTMLSelectElement) || !(processingPrompt instanceof HTMLTextAreaElement)) return;
+  const summaryLanguage = form.elements.namedItem("summaryLanguage");
+  if (!(aiFree instanceof HTMLInputElement) || !(membership instanceof HTMLSelectElement) || !(fontFamily instanceof HTMLSelectElement) || !(processingPrompt instanceof HTMLTextAreaElement) || !(summaryLanguage instanceof HTMLInputElement)) return;
   void api("/api/v1/preferences").then(async (response) => {
     if (!response.ok) throw new Error();
     const preferences = await response.json() as UserPreferences;
@@ -247,6 +348,7 @@ function activatePreferences(): void {
     membership.value = preferences.streamMembershipMode;
     fontFamily.value = preferences.fontFamily;
     processingPrompt.value = preferences.processingPrompt;
+    summaryLanguage.value = preferences.summaryLanguage;
   }).catch(() => report("Preferences could not be loaded."));
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -256,6 +358,7 @@ function activatePreferences(): void {
       streamMembershipMode: membership.value,
       fontFamily: fontFamily.value,
       processingPrompt: processingPrompt.value,
+      summaryLanguage: summaryLanguage.value,
     }, "Preferences could not be saved.")) {
       status.textContent = "Saved.";
       document.querySelector(".modern-app")?.classList.toggle("reading-font-serif", fontFamily.value === "serif");
@@ -272,10 +375,13 @@ function activateStreams(): void {
   const create = document.getElementById("stream-create-detail");
   const add = document.getElementById("add-stream");
   if (!(form instanceof HTMLFormElement) || !(list instanceof HTMLDivElement) || !detail || !create || !(add instanceof HTMLButtonElement)) return;
+  const sidebar = document.getElementById("sidebar-stream-links");
+  const mobile = document.querySelector<HTMLElement>("[data-mobile-nav-enhancement]");
+  let disposeLinks: (() => void) | undefined;
   let selected = "all";
   const showCreate = () => {
     selected = "";
-    list.querySelectorAll<HTMLElement>("[role=option]").forEach((item) => item.setAttribute("aria-selected", "false"));
+    list.querySelectorAll<HTMLElement>(".settings-list-row").forEach((item) => item.setAttribute("aria-pressed", "false"));
     detail.replaceChildren(create);
   };
   add.addEventListener("click", showCreate);
@@ -283,6 +389,17 @@ function activateStreams(): void {
     const response = await api("/api/v1/streams");
     if (!response.ok) { report("Streams could not be loaded."); return; }
     const streams = await response.json() as StreamView[];
+    const links = streams.map(({ name, slug }) => ({ name, slug }));
+    const encodedLinks = JSON.stringify(links);
+    if (mobile && mobile.dataset.streams !== encodedLinks) {
+      mobile.dataset.streams = encodedLinks;
+      if (sidebar) {
+        disposeLinks?.();
+        sidebar.replaceChildren();
+        disposeLinks = render(() => streamLinks(links), sidebar);
+        activateStreamColors(sidebar);
+      }
+    }
     let selectedRow: HTMLElement | undefined;
     const rows = streams.map((stream, index) => streamRow(stream, index, streams, (row) => {
       selected = stream.slug;
@@ -292,7 +409,7 @@ function activateStreams(): void {
     list.replaceChildren(...rows);
     const selectedIndex = Math.max(0, streams.findIndex((stream) => stream.slug === selected));
     const stream = streams[selectedIndex];
-    selectedRow = rows[selectedIndex]?.querySelector<HTMLElement>("[role=option]") ?? undefined;
+    selectedRow = rows[selectedIndex]?.querySelector<HTMLElement>(".settings-list-row") ?? undefined;
     if (stream && selectedRow) {
       selectRow(list, selectedRow);
       detail.replaceChildren(streamDetail(stream, reload));
@@ -353,19 +470,143 @@ function activateDeviceBrowser(): void {
   const select = (selector: HTMLElement) => {
     const target = selector.dataset.settingsSelect;
     selectors.forEach((item) => {
-      if (item.getAttribute("role") === "option") item.setAttribute("aria-selected", String(item === selector));
+      if (item.hasAttribute("aria-pressed")) item.setAttribute("aria-pressed", String(item === selector));
     });
     details.forEach((detail) => { detail.hidden = detail.dataset.settingsDetail !== target; });
   };
   selectors.forEach((selector) => selector.addEventListener("click", () => select(selector)));
   const visible = details.find((detail) => !detail.hidden);
   const initial = selectors.find((selector) => selector.dataset.settingsSelect === visible?.dataset.settingsDetail)
-    ?? selectors.find((selector) => selector.getAttribute("role") === "option");
+    ?? selectors.find((selector) => selector.hasAttribute("aria-pressed"));
   if (initial) select(initial);
+}
+
+interface ApiTokenView {
+  id: string;
+  name: string;
+  scope: "read" | "setup";
+  expiresAt: number;
+  revokedAt: number | null;
+}
+
+function activateApiTokens(): void {
+  const form = document.querySelector<HTMLFormElement>("#api-token-create");
+  const submit = form?.querySelector<HTMLButtonElement>("button[type=submit]");
+  const result = document.getElementById("api-token-result");
+  const secret = document.querySelector<HTMLInputElement>("#api-token-secret");
+  const list = document.getElementById("api-token-list");
+  const status = document.getElementById("api-token-status");
+  const error = document.getElementById("api-token-error");
+  if (!form || !submit || !result || !secret || !list || !status || !error) return;
+
+  const problem = (message: string) => {
+    error.textContent = message;
+    error.hidden = !message;
+  };
+  const clearSecret = () => {
+    secret.value = "";
+    result.hidden = true;
+  };
+  let request = 0;
+  let loaded = false;
+  const refresh = async (revoked?: string) => {
+    const current = ++request;
+    try {
+      const response = await api("/api/v1/api-tokens");
+      if (!response.ok) throw new Error();
+      const tokens: ApiTokenView[] = await response.json();
+      if (current !== request) return;
+      loaded = true;
+      const rows = tokens.map((token) => {
+        const row = node("li");
+        const expires = new Date(token.expiresAt * 1000);
+        const ended = token.revokedAt !== null || expires.getTime() <= Date.now();
+        const access = token.scope === "setup" ? "Read and configure" : "Read only";
+        const detail = token.revokedAt !== null ? "Revoked"
+          : `${ended ? "Expired" : "Expires"} ${expires.toLocaleDateString()}`;
+        const text = node("div");
+        text.append(node("strong", token.name), node("p", `${access} · ${detail}`));
+        row.append(text);
+        if (!ended) {
+          const revoke = node("button", "Revoke");
+          revoke.className = "danger-action";
+          revoke.setAttribute("aria-label", `Revoke ${token.name}`);
+          revoke.addEventListener("click", async () => {
+            if (!window.confirm(`Revoke “${token.name}”? Clients using it will lose access.`)) return;
+            revoke.disabled = true;
+            problem("");
+            try {
+              const response = await api(`/api/v1/api-tokens/${encodeURIComponent(token.id)}`, { method: "DELETE" });
+              if (!response.ok) throw new Error();
+              clearSecret();
+              status.textContent = `Revoked ${token.name}.`;
+              await refresh(token.id);
+            } catch {
+              problem("Token could not be revoked. Try again.");
+              revoke.disabled = false;
+            }
+          });
+          row.append(revoke);
+        }
+        if (token.id === revoked) row.tabIndex = -1;
+        return row;
+      });
+      list.replaceChildren(...rows);
+      if (revoked) list.querySelector<HTMLElement>('[tabindex="-1"]')?.focus();
+    } catch {
+      if (current === request) problem("API tokens could not be loaded.");
+    }
+  };
+
+  document.getElementById("settings-tab-api")?.addEventListener("click", () => { if (!loaded) void refresh(); });
+  document.getElementById("settings-tab-api")?.addEventListener("focus", () => { if (!loaded) void refresh(); });
+  document.getElementById("api-token-dismiss")?.addEventListener("click", () => { clearSecret(); submit.focus(); });
+  document.getElementById("api-token-copy")?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(secret.value);
+      status.textContent = "Token copied.";
+    } catch {
+      secret.focus();
+      secret.select();
+      status.textContent = "Copy the selected token.";
+    }
+  });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    submit.disabled = true;
+    problem("");
+    status.textContent = "";
+    const data = new FormData(form);
+    try {
+      const response = await api("/api/v1/api-tokens", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: data.get("name"),
+          scope: data.get("scope"),
+          expiresInDays: Number(data.get("expiresInDays")),
+        }),
+      });
+      if (!response.ok) throw new Error();
+      const created: { token: string } = await response.json();
+      secret.value = created.token;
+      result.hidden = false;
+      status.textContent = "Token created.";
+      form.reset();
+      secret.focus();
+      secret.select();
+      await refresh();
+    } catch {
+      problem("Token could not be created. Check its name and try again.");
+    } finally {
+      submit.disabled = false;
+    }
+  });
 }
 
 export function activateUserSettings(): void {
   activateSettingsTabs();
+  activateApiTokens();
   activateDeviceBrowser();
   activatePreferences();
   activateStreams();
@@ -378,7 +619,7 @@ export function activateUserSettings(): void {
   let selectedAction = "";
   const showCreate = () => {
     selectedAction = "";
-    list.querySelectorAll<HTMLElement>("[role=option]").forEach((item) => item.setAttribute("aria-selected", "false"));
+    list.querySelectorAll<HTMLElement>(".settings-list-row").forEach((item) => item.setAttribute("aria-pressed", "false"));
     detail.replaceChildren(create);
   };
   add.addEventListener("click", showCreate);

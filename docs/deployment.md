@@ -63,6 +63,12 @@ metadata and bodies.
 
 ## Restore
 
+Rill's release baseline initializes an empty database. To reset a development
+installation, take a verified backup, stop Rill, archive the database and its
+sidecar files together, and configure an empty database path. Create the first
+administrator with `rill --config /etc/rill/config.toml admin create --username admin`.
+Restore a pre-release database with the Rill build that last wrote it.
+
 1. Stop Rill and preserve the current database separately.
 2. Restore the database to a new file on the same filesystem.
 3. Run `PRAGMA integrity_check` and restore the matching master key.

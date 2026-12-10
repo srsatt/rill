@@ -2,12 +2,8 @@ import type { SourcesPageModel } from "../../generated/render-contract";
 import { ModernShell } from "../components/ModernShell";
 import { card, cardContent, cardHeader } from "../server/solid-ui";
 
-export function Sources(props: { page: SourcesPageModel }) {
-  return ModernShell({
-    username: props.page.username,
-    activeHref: "/sources",
-    children: <>
-      <header class="page-header source-page-header"><div><h1>Build your reading mix</h1><p>Start with one link. Rill detects Telegram channels, RSS/Atom feeds, and feeds published by normal websites.</p></div></header>
+export function SourcePanel(props: { page: Pick<SourcesPageModel, "emailAvailable" | "telegramAvailable"> }) {
+  return <>
       <p id="sources-error" role="alert" class="error" hidden></p>
 
       <section aria-labelledby="quick-add-heading" class="quick-add-section">
@@ -16,25 +12,31 @@ export function Sources(props: { page: SourcesPageModel }) {
           {cardContent(<>
             <form id="source-quick-add" class="quick-add-form">
               <label class="sr-only" for="quick-source-input">Source link</label>
-              <input id="quick-source-input" name="input" placeholder="https://example.com or https://t.me/channel" autocomplete="url" required />
+              <input id="quick-source-input" name="input" placeholder="https://example.com/feed" autocomplete="url" />
               <button type="submit" class="primary-action">Add source</button>
             </form>
-            <p id="quick-add-result" class="quick-add-result" role="status" aria-live="polite"></p>
           </>, "p-0")}
         </>, "quick-add-card")}
       </section>
 
-      <section aria-labelledby="configured-sources-heading" class="configured-sources settings-collection">
-        <header class="settings-collection-header"><div><h2 id="configured-sources-heading">Configured sources</h2><p>Health, polling, and access for every connected source.</p></div></header>
-        <div class="settings-browser">
-          <div id="source-manager-list" class="settings-list loading-region" role="listbox" aria-label="Sources" aria-live="polite"><p>Loading sources…</p></div>
-          <div id="source-manager-detail" class="settings-detail" aria-live="polite"><p class="settings-empty">Choose a source to inspect.</p></div>
-        </div>
-      </section>
-
-      <section aria-labelledby="manual-sources-heading" class="manual-sources">
-        <header><h2 id="manual-sources-heading">Add another source</h2><p>Choose a setup method.</p></header>
-        <details class="source-method">
+      <dialog id="source-dialog" aria-labelledby="source-dialog-heading"><header><h2 id="source-dialog-heading">Add source</h2><button type="button" class="ghost" id="source-dialog-close" aria-label="Close">×</button></header>
+      <p id="source-dialog-error" role="alert" class="error" hidden></p>
+      <p id="quick-add-result" class="quick-add-result" role="status" aria-live="polite"></p>
+      <section aria-labelledby="source-dialog-heading" class="manual-sources" id="source-wizard">
+        <label id="source-method-picker" hidden>Source type
+          <select id="source-method-select"><option value="">Choose a source type</option><option value="catalog">Feed catalog</option><option value="rss">RSS and Atom</option><option value="push">Push API</option><option value="email">Email newsletters</option><option value="telegram">Telegram channels</option></select>
+        </label>
+        <details class="source-method" data-source-method="catalog">
+          <summary><span>Feed catalog<small>Choose from curated blogs and feeds</small></span></summary>
+          <form id="feed-catalog" class="admin-form" aria-labelledby="feed-catalog-heading">
+            <h3 id="feed-catalog-heading">Choose feeds</h3>
+            <p class="field-help">Select the feeds you want to follow. Original title and age filters are not applied.</p>
+            <div id="feed-catalog-list"><p>Loading feeds…</p></div>
+            <button type="submit" class="primary-action">Add selected feeds</button>
+            <p id="feed-catalog-status" role="status"></p>
+          </form>
+        </details>
+        <details class="source-method" data-source-method="rss">
           <summary><span>RSS and Atom<small>Feed URL or OPML</small></span></summary>
           <div class="source-method-body form-columns">
           <form id="rss-create" class="admin-form">
@@ -49,7 +51,20 @@ export function Sources(props: { page: SourcesPageModel }) {
           </form><p class="mt-3 text-sm"><a href="/api/v1/sources/rss/opml">Export current feeds as OPML</a></p></div>
           </div>
         </details>
-        <details class="source-method">
+        <details class="source-method" data-source-method="push">
+          <summary><span>Push API<small>Send articles and digests</small></span></summary>
+          <div class="source-method-body">
+            <form id="push-create" class="admin-form">
+              <label for="push-name">Name</label>
+              <input id="push-name" name="name" maxlength="200" required />
+              <label for="push-prompt">Processing instructions (optional)</label>
+              <textarea id="push-prompt" name="processingPrompt" maxlength="4000" rows="3"></textarea>
+              <button type="submit" class="primary-action">Create push source</button>
+            </form>
+            <div id="push-result" role="status" aria-live="polite"></div>
+          </div>
+        </details>
+        <details class="source-method" data-source-method="email">
           <summary><span>Email newsletters<small>IMAP mailbox</small></span></summary>
           <div class="source-method-body">{props.page.emailAvailable ? (
           <form id="email-create" class="admin-form">
@@ -64,7 +79,7 @@ export function Sources(props: { page: SourcesPageModel }) {
           </form>
           ) : <p>Configure RILL_MASTER_KEY to enable encrypted credentials.</p>}</div>
         </details>
-        <details class="source-method">
+        <details class="source-method" data-source-method="telegram">
           <summary><span>Telegram channels<small>Public channel or bot binding</small></span></summary>
           <div class="source-method-body form-columns telegram-settings">
             <form id="telegram-source-create" class="admin-form">
@@ -80,7 +95,20 @@ export function Sources(props: { page: SourcesPageModel }) {
           </div>
         </details>
       </section>
+      <div id="source-manager-detail" class="settings-detail" hidden></div>
+      </dialog>
 
-    </>,
-  });
+      <section aria-labelledby="configured-sources-heading" class="configured-sources settings-collection">
+        <header class="settings-collection-header"><div><h2 id="configured-sources-heading">Configured sources</h2><p>Health, polling, and access for every connected source.</p></div></header>
+        <div class="settings-browser">
+          <div id="source-manager-list" class="settings-list loading-region" role="group" aria-label="Sources" aria-live="polite"><p>Loading sources…</p></div>
+        </div>
+      </section>
+
+
+    </>;
+}
+
+export function Sources(props: { page: SourcesPageModel }) {
+  return ModernShell({ username: props.page.username, streams: props.page.streams, activeHref: "/settings/readers", children: <><header class="page-header source-page-header"><h1>Sources</h1></header>{SourcePanel({ page: props.page })}</> });
 }

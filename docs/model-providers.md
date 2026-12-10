@@ -62,7 +62,9 @@ The development config uses Ollama `embeddinggemma:latest` for embeddings and
 
 Ranking first computes Rill's local freshness, coverage, affinity, feedback,
 and semantic score. A configured ranking endpoint receives the bounded
-candidate set and reranks it. OpenAI-compatible providers use
+candidate set and reranks it. If the configured batch limit is smaller, Rill sends
+the first candidates in local order that fit and keeps the remaining candidates
+in local order. OpenAI-compatible providers use
 `POST <base_url>/chat/completions`; custom providers use
 `POST <base_url>/rank`. Provider failure falls back to the local order. Changing
 or resetting the ranking slot invalidates cached recommendation runs immediately.
@@ -77,3 +79,41 @@ Local HTTP fixtures prove bearer authentication, transient retry, non-retryable
 4xx handling, response bounds, identity persistence, collection URL validation,
 and fallback. Real credentials and vendor-service validation remain
 deployment-specific.
+
+## Article classification with OpenAI Decisions
+
+Rill can classify public documents with the OpenAI Decisions API. Configure a
+separate provider connection under `[models.decisions]`, with an endpoint that
+ends in `/v1/`, `model = "gpt-6-luna"`, and `api_key_env = "LLM_KEY"` (or the
+name of another environment variable). The endpoint and key must be supplied
+by the operator; Rill does not read `.env` automatically.
+`RILL_DECISIONS_URL` can override the configured base URL, making it possible
+to pass an existing gateway URL from the launch environment.
+
+For example, add this to the Rill TOML configuration:
+
+```toml
+[models.decisions]
+base_url = "https://your-gateway.example/v1/"
+provider = "openai"
+model = "gpt-6-luna"
+version = "v1"
+api_key_env = "LLM_KEY"
+```
+
+For a gateway whose `LLM_URL` is an origin without a path, export
+`RILL_DECISIONS_URL="${LLM_URL%/}/v1/"` before starting Rill. If the gateway
+URL already includes a path, use its actual API base instead. Export `LLM_KEY`
+in the same environment. Never put the key in the TOML file.
+
+The classifier records input token counts and versioned results without storing
+the prompt in its audit table. Private documents are not sent to Decisions by
+default, including public feeds saved as private sources. Setting
+`models.decision_allow_private = true` explicitly permits sending private
+content, including newsletters, to the configured endpoint.
+It selects a broad topic independently of the summary model. Existing source
+and user filtering continues unless `models.decision_exclude_below` is set to
+a calibrated probability between 0 and 1. When enabled, a lower inclusion
+probability excludes the article for the relevant source or user. A failed or
+invalid request keeps that article included. Measure false exclusions on
+representative labeled examples before setting this threshold.

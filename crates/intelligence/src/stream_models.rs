@@ -215,6 +215,8 @@ impl IntelligenceService {
                 source_ids: candidate.sources.clone(),
                 published_at: candidate.published_at,
                 read: candidate.read,
+                favorite: candidate.favorite,
+                feedback: candidate.feedback.clone(),
                 coverage: candidate.coverage,
                 topics: candidate.topics.clone(),
                 score,

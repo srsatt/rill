@@ -183,18 +183,27 @@ pub fn extract_html(
                 && !is_mastodon_fallback(&normalize(&element.text().collect::<Vec<_>>().join(" ")))
         })
         .collect::<Vec<_>>();
-    let body_text = if blocks.is_empty() {
-        clean_content_text(&root.text().collect::<Vec<_>>().join(" "))
+    let mut body_text = if blocks.is_empty() {
+        clean_content_text(&clean_content_html(&root.html()))
     } else {
         blocks
             .iter()
-            .map(|element| normalize(&element.text().collect::<Vec<_>>().join(" ")))
+            .map(|element| clean_content_text(&clean_content_html(&element.html())))
             .filter(|text| !text.is_empty())
             .collect::<Vec<_>>()
             .join("\n\n")
     };
-    if body_text.chars().count() < 80 {
-        return Err(ExtractionError::Empty);
+    let use_fallback = body_text.chars().count() < 80;
+    if use_fallback {
+        let options = html_extractor::ExtractOptions {
+            url: Some(fetched_url.to_string()),
+            ..Default::default()
+        };
+        body_text = html_extractor::extract(html, &options)
+            .ok()
+            .map(|result| result.markdown)
+            .filter(|text| text.chars().count() >= 80)
+            .ok_or(ExtractionError::Empty)?;
     }
     let raw_main_html = blocks
         .iter()
@@ -236,7 +245,7 @@ pub fn extract_html(
             visibility_scope: visibility_scope.to_owned(),
             title,
             body_text,
-            sanitized_html: Some(sanitized_html),
+            sanitized_html: (!use_fallback).then_some(sanitized_html),
             author,
             publisher,
             canonical_url: Some(canonical_url.clone()),
@@ -422,6 +431,39 @@ mod tests {
       <div class="cookie-banner"><p>Accept all cookies and read our privacy policy.</p></div></body></html>"#;
 
     #[test]
+    fn body_fallback_excludes_script_content() {
+        let html = format!(
+            "<html><head><title>Article</title></head><body><div>{}</div><script>window.privateScriptMarker = '{}';</script></body></html>",
+            "Useful article text about databases and the details readers need. ".repeat(3),
+            "x".repeat(200)
+        );
+        let article = extract_html(
+            &Url::parse("https://example.com/").unwrap(),
+            &html,
+            "public",
+        )
+        .unwrap();
+        assert!(article.document.body_text.contains("Useful article text"));
+        assert!(!article.document.body_text.contains("privateScriptMarker"));
+    }
+
+    #[test]
+    fn article_blocks_exclude_nested_script_content() {
+        let html = format!(
+            "<html><head><title>Article</title></head><body><article><p>{}<script>window.nestedScriptMarker = 'bad';</script></p></article></body></html>",
+            "Useful article text about databases and the details readers need. ".repeat(3)
+        );
+        let article = extract_html(
+            &Url::parse("https://example.com/").unwrap(),
+            &html,
+            "public",
+        )
+        .unwrap();
+        assert!(article.document.body_text.contains("Useful article text"));
+        assert!(!article.document.body_text.contains("nestedScriptMarker"));
+    }
+
+    #[test]
     fn extracts_article_and_sanitizes_main_html() {
         let article = extract_html(
             &Url::parse("https://example.com/original").unwrap(),
@@ -445,6 +487,21 @@ mod tests {
                 .contains("script")
         );
         assert_eq!(article.images[0].url, "https://example.com/image.jpg");
+    }
+
+    #[test]
+    fn extracts_article_when_content_is_inside_a_preformatted_block() {
+        let body = "A real article can be published in a preformatted block. It still contains useful prose that should be available to the reader. ".repeat(4);
+        let html = format!(
+            "<html><head><title>Preformatted article</title></head><body><article><h2>Title</h2></article><section><pre>{body}</pre></section></body></html>"
+        );
+        let article = extract_html(
+            &Url::parse("https://example.com/article").unwrap(),
+            &html,
+            "public",
+        )
+        .unwrap();
+        assert!(article.document.body_text.contains("useful prose"));
     }
 
     #[test]

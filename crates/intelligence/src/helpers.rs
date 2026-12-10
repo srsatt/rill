@@ -12,6 +12,46 @@ pub(crate) struct StoredDocument {
     input_checksum: Vec<u8>,
 }
 
+fn document_matches_current(connection: &rusqlite::Connection, document: &StoredDocument) -> rusqlite::Result<bool> {
+    connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM documents WHERE id=?1 AND title=?2 AND body_text=?3)",
+        params![&document.id, &document.title, &document.body_text],
+        |row| row.get(0),
+    )
+}
+
+fn document_source_prompts(connection: &rusqlite::Connection, document_id: &str) -> rusqlite::Result<Vec<(String, String)>> {
+    let mut statement = connection.prepare(
+        "SELECT DISTINCT coalesce(dc.source_instance_id, ''), coalesce(si.processing_prompt, '')
+         FROM document_curators dc LEFT JOIN source_instances si ON si.id=dc.source_instance_id
+         WHERE dc.document_id=?1 ORDER BY dc.source_instance_id",
+    )?;
+    let rows = statement.query_map([document_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    rows.collect()
+}
+
+fn document_summary_settings(connection: &rusqlite::Connection, document_id: &str) -> rusqlite::Result<Vec<(String, bool)>> {
+    let mut statement = connection.prepare(
+        "SELECT DISTINCT coalesce(dc.source_instance_id, ''), coalesce(si.summary_enabled, 1)
+         FROM document_curators dc LEFT JOIN source_instances si ON si.id=dc.source_instance_id
+         WHERE dc.document_id=?1 ORDER BY dc.source_instance_id",
+    )?;
+    statement.query_map([document_id], |row| Ok((row.get(0)?, row.get(1)?)))?.collect()
+}
+
+fn document_user_prompts(connection: &rusqlite::Connection, document_id: &str) -> rusqlite::Result<Vec<(String, String, String)>> {
+    let mut statement = connection.prepare(
+        "SELECT ups.user_id, ups.processing_prompt, ups.summary_language
+         FROM user_product_state ups
+         WHERE (trim(ups.processing_prompt) != '' OR trim(ups.summary_language) != '') AND EXISTS (
+           SELECT 1 FROM document_access da WHERE da.document_id=?1
+             AND (da.user_id IS NULL OR da.user_id=ups.user_id)
+         ) ORDER BY ups.user_id",
+    )?;
+    let rows = statement.query_map([document_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+    rows.collect()
+}
+
 fn insert_affinity(
     transaction: &rusqlite::Transaction<'_>,
     user_id: &str,

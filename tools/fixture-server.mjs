@@ -24,6 +24,24 @@ function json(response, value) {
 }
 
 createServer(async (request, response) => {
+  if (request.url === "/decision-rss.xml") {
+    const body = Buffer.from(`<?xml version="1.0"?><rss version="2.0"><channel><title>Public software news</title><link>http://127.0.0.1:${port}/</link><description>Public software news</description><item><guid>decision-article</guid><title>Germany adopts open document formats</title><link>http://127.0.0.1:${port}/article/decision-article</link><description>Germany approved a new public software procurement rule and will migrate office software to open document formats.</description></item><item><guid>decision-product</guid><title>Company launches a new laptop</title><link>http://127.0.0.1:${port}/article/decision-product</link><description>A company announced its new laptop, including its features and starting price.</description></item></channel></rss>`);
+    response.writeHead(200, { "content-type": "application/rss+xml", "content-length": body.length });
+    response.end(body);
+    return;
+  }
+  if (request.url === "/article/decision-article") {
+    const body = Buffer.from('<html><head><title>Germany adopts open document formats</title></head><body><article><h1>Germany adopts open document formats</h1><p>Germany approved a new public software procurement rule. Government agencies will migrate office software to open document formats, beginning with a pilot program in October.</p><p>The policy sets common standards for exchanging documents between agencies and their suppliers.</p></article></body></html>');
+    response.writeHead(200, { "content-type": "text/html", "content-length": body.length });
+    response.end(body);
+    return;
+  }
+  if (request.url === "/article/decision-product") {
+    const body = Buffer.from('<html><head><title>Company launches a new laptop</title></head><body><article><h1>Company launches a new laptop</h1><p>A company announced a brand new laptop today. It highlighted the processor, the starting price, and the date when customers can place orders.</p><p>The device will be available in two colors and supports external displays.</p></article></body></html>');
+    response.writeHead(200, { "content-type": "text/html", "content-length": body.length });
+    response.end(body);
+    return;
+  }
   if (request.url === "/rss.xml") {
     response.writeHead(200, { "content-type": "application/rss+xml", "content-length": feed.length, etag: '"rill-fixture-1"' });
     response.end(feed);
@@ -58,6 +76,10 @@ createServer(async (request, response) => {
     for await (const chunk of request) raw += chunk;
     const prompt = JSON.parse(raw || "{}").messages?.at(-1)?.content ?? "";
     let content = `Fixture summary ${createHash("sha256").update(prompt).digest("hex").slice(0, 8)} reports a concrete change with deterministic implementation detail.`;
+    if (prompt.startsWith("Stream: ")) {
+      const candidates = JSON.parse(prompt.split("\nCandidates JSON:\n").at(-1));
+      content = JSON.stringify({ requestId: "fixture-chat-rank", ranked: candidates.reverse().map((candidate) => ({ storyId: candidate.storyId, score: 0.9 })) });
+    }
     if (prompt.startsWith("Classify a possible link collection.")) {
       const allowedUrls = prompt.split("\nAllowed URLs: ").at(-1)?.split("\n").filter(Boolean) ?? [];
       content = JSON.stringify({

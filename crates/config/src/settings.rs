@@ -40,6 +40,21 @@ impl Settings {
         if let Some(value) = env::var_os("RILL_METRICS_PATH") {
             self.metrics.path = value.to_string_lossy().into_owned();
         }
+        if let (Some(provider), Some(value)) = (&mut self.models.decisions, env::var_os("RILL_DECISIONS_URL")) {
+            provider.base_url = value.to_string_lossy().into_owned();
+        }
+        for (settings, url_key, model_key) in [
+            (&mut self.models.summary, "RILL_SUMMARY_URL", "RILL_SUMMARY_MODEL"),
+            (&mut self.models.recommendation, "RILL_RANKING_URL", "RILL_RANKING_MODEL"),
+        ] {
+            if let (Some(settings), Ok(url), Ok(model)) = (settings, env::var(url_key), env::var(model_key)) {
+                settings.base_url = url;
+                settings.provider = "openai-compatible".into();
+                settings.model = model;
+                settings.version = "env".into();
+                settings.api_key_env = Some("LLM_KEY".into());
+            }
+        }
     }
 
     pub fn validate(&self) -> Result<(), ConfigError> {
@@ -158,10 +173,14 @@ impl Settings {
             ("summary", self.models.summary.as_ref()),
             ("recommendation", self.models.recommendation.as_ref()),
             ("collection_parser", self.models.collection_parser.as_ref()),
+            ("decisions", self.models.decisions.as_ref()),
         ] {
             if let Some(provider) = provider {
                 provider.validate(name)?;
             }
+        }
+        if self.models.decision_exclude_below.is_some_and(|value| !value.is_finite() || !(0.0..=1.0).contains(&value)) {
+            return Err(ConfigError::Invalid("models.decision_exclude_below must be between 0 and 1".into()));
         }
         if self.plugins.memory_bytes < 1_048_576
             || self.plugins.fuel == 0

@@ -7,6 +7,8 @@ rust-version.workspace = true
 
 [dependencies]
 chrono.workspace = true
+jiff-cron = "0.3.0"
+jiff = { version = "0.2.35", features = ["tzdb-bundle-always"] }
 rill-db = { path = "../db" }
 rill-jobs = { path = "../jobs" }
 rill-model-api = { path = "../model-api" }
@@ -15,6 +17,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
 tracing.workspace = true
 uuid.workspace = true
 
@@ -22,5 +25,5 @@ uuid.workspace = true
 async-trait.workspace = true
 rill-dedup = { path = "../dedup" }
 rill-domain = { path = "../domain" }
-tokio.workspace = true
 tempfile.workspace = true
+url.workspace = true

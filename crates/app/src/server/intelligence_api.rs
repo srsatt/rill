@@ -1,5 +1,5 @@
 async fn api_streams(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let principal = match browser_principal(&state, &headers).await {
+    let principal = match api_read_principal(&state, &headers).await {
         Ok(principal) => principal,
         Err(error) => return auth_error(error),
     };
@@ -62,7 +62,7 @@ async fn api_create_stream(
     headers: HeaderMap,
     Json(request): Json<CreateStreamRequest>,
 ) -> Response {
-    let principal = match write_principal(&state, &headers).await {
+    let principal = match api_setup_principal(&state, &headers).await {
         Ok(principal) => principal,
         Err(response) => return response,
     };
@@ -92,7 +92,7 @@ async fn api_update_stream(
     headers: HeaderMap,
     Json(request): Json<UpdateStreamRequest>,
 ) -> Response {
-    let principal = match write_principal(&state, &headers).await {
+    let principal = match api_setup_principal(&state, &headers).await {
         Ok(principal) => principal,
         Err(response) => return response,
     };
@@ -121,7 +121,7 @@ async fn api_delete_stream(
     Path(slug): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    let principal = match write_principal(&state, &headers).await {
+    let principal = match api_setup_principal(&state, &headers).await {
         Ok(principal) => principal,
         Err(response) => return response,
     };
@@ -139,7 +139,7 @@ async fn api_reorder_streams(
     headers: HeaderMap,
     Json(request): Json<ReorderStreamsRequest>,
 ) -> Response {
-    let principal = match write_principal(&state, &headers).await {
+    let principal = match api_setup_principal(&state, &headers).await {
         Ok(principal) => principal,
         Err(response) => return response,
     };
@@ -158,7 +158,7 @@ async fn api_stream_feed(
     headers: HeaderMap,
     Query(query): Query<LimitQuery>,
 ) -> Response {
-    let principal = match browser_principal(&state, &headers).await {
+    let principal = match api_read_principal(&state, &headers).await {
         Ok(principal) => principal,
         Err(error) => return auth_error(error),
     };
@@ -166,13 +166,17 @@ async fn api_stream_feed(
     let user_id = principal.user.id;
     let limit = query.limit.unwrap_or(25).clamp(1, 50);
     let offset = query.offset.min(100);
-    let requested = offset.saturating_add(limit).saturating_add(1).min(101);
-    match tokio::task::spawn_blocking(move || {
-        intelligence.rank_stream_now(&user_id, &slug, requested, "modern")
-    })
-    .await
-    {
-        Ok(Ok(stories)) => {
+    let ranked = if query.unread && query.local {
+        intelligence.rank_unread_stream_now(&user_id, &slug, 100, "modern-unread").map(|stories| (stories, false))
+    } else if query.unread {
+        intelligence.rank_unread_stream_background(&user_id, &slug, 100, "modern-unread").await
+    } else if query.local {
+        intelligence.rank_stream_now(&user_id, &slug, 100, "modern").map(|stories| (stories, false))
+    } else {
+        intelligence.rank_stream_background(&user_id, &slug, 100, "modern").await
+    };
+    match ranked {
+        Ok((stories, ranking_pending)) => {
             let has_more = stories.len() > offset.saturating_add(limit);
             let stories = stories
                 .into_iter()
@@ -180,13 +184,9 @@ async fn api_stream_feed(
                 .take(limit)
                 .map(story_card)
                 .collect();
-            no_store(Json(StreamFeedResponse { stories, has_more }).into_response())
+            no_store(Json(StreamFeedResponse { stories, has_more, ranking_pending }).into_response())
         }
-        Ok(Err(error)) => intelligence_error(error),
-        Err(error) => {
-            error!(error = %error, "stream API task failed");
-            api_error(StatusCode::INTERNAL_SERVER_ERROR, "stream unavailable")
-        }
+        Err(error) => intelligence_error(error),
     }
 }
 
@@ -229,7 +229,7 @@ async fn api_story(
     Path(story_id): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    let principal = match browser_principal(&state, &headers).await {
+    let principal = match api_read_principal(&state, &headers).await {
         Ok(principal) => principal,
         Err(error) => return auth_error(error),
     };
@@ -298,5 +298,26 @@ async fn api_story_representative(
                 "representative unavailable",
             )
         }
+    }
+}
+#[derive(Deserialize)]
+struct StreamColorRequest { color: String }
+
+async fn api_stream_colors(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let principal = match api_read_principal(&state, &headers).await { Ok(principal) => principal, Err(error) => return auth_error(error) };
+    match state.intelligence.stream_colors(&principal.user.id) { Ok(colors) => no_store(Json(colors).into_response()), Err(error) => intelligence_error(error) }
+}
+
+async fn api_set_stream_color(State(state): State<AppState>, Path(slug): Path<String>, headers: HeaderMap, Json(request): Json<StreamColorRequest>) -> Response {
+    let principal = match api_setup_principal(&state, &headers).await { Ok(principal) => principal, Err(response) => return response };
+    match state.intelligence.set_stream_color(&principal.user.id, &slug, &request.color) { Ok(()) => StatusCode::NO_CONTENT.into_response(), Err(error) => intelligence_error(error) }
+}
+async fn api_stream_story_ids(State(state): State<AppState>, Path(slug): Path<String>, headers: HeaderMap) -> Response {
+    let principal = match api_read_principal(&state, &headers).await { Ok(principal) => principal, Err(error) => return auth_error(error) };
+    let intelligence = state.intelligence.clone();
+    match tokio::task::spawn_blocking(move || intelligence.stream_story_ids(&principal.user.id, &slug)).await {
+        Ok(Ok(ids)) => no_store(Json(ids).into_response()),
+        Ok(Err(error)) => intelligence_error(error),
+        Err(_) => api_error(StatusCode::INTERNAL_SERVER_ERROR, "Stream unavailable"),
     }
 }

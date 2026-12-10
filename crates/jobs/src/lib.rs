@@ -19,6 +19,7 @@ pub use admin::{JobAttemptView, JobView};
 #[serde(rename_all = "PascalCase")]
 pub enum JobKind {
     PollSource,
+    GenerateDigest,
     ParseEmail,
     NormalizeRawItem,
     DetectCollection,
@@ -48,6 +49,7 @@ impl JobKind {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::PollSource => "PollSource",
+            Self::GenerateDigest => "GenerateDigest",
             Self::ParseEmail => "ParseEmail",
             Self::NormalizeRawItem => "NormalizeRawItem",
             Self::DetectCollection => "DetectCollection",
@@ -77,6 +79,7 @@ impl JobKind {
     fn from_db(value: &str) -> Option<Self> {
         Some(match value {
             "PollSource" => Self::PollSource,
+            "GenerateDigest" => Self::GenerateDigest,
             "ParseEmail" => Self::ParseEmail,
             "NormalizeRawItem" => Self::NormalizeRawItem,
             "DetectCollection" => Self::DetectCollection,

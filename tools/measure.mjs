@@ -18,11 +18,16 @@ for (const path of [binary, renderer, join(staticDir, ".vite/manifest.json")]) {
 
 const temporary = mkdtempSync(join(tmpdir(), "rill-measure-"));
 const database = join(temporary, "rill.db");
-const serviceOrigin = "http://127.0.0.1:3021";
+const servicePort = Number(process.env.RILL_MEASURE_PORT ?? "3021");
+const fixturePort = Number(process.env.RILL_MEASURE_FIXTURE_PORT ?? "3011");
+if (![servicePort, fixturePort].every((port) => Number.isInteger(port) && port > 0 && port <= 65535) || servicePort === fixturePort) throw new Error("measurement ports must be different valid TCP ports");
+const serviceOrigin = `http://127.0.0.1:${servicePort}`;
+const fixtureOrigin = `http://127.0.0.1:${fixturePort}`;
 const env = {
   ...process.env,
   RILL_DATABASE_PATH: database,
-  RILL_BIND: "127.0.0.1:3021",
+  RILL_BIND: `127.0.0.1:${servicePort}`,
+  RILL_FIXTURE_PORT: String(fixturePort),
   RILL_PUBLIC_BASE_URL: serviceOrigin,
   RILL_STATIC_DIR: staticDir,
   RILL_RENDERER_WASM: renderer,
@@ -145,7 +150,7 @@ try {
     env,
     stdio: ["ignore", "ignore", "pipe"]
   });
-  await waitFor("http://127.0.0.1:3011/health");
+  await waitFor(`${fixtureOrigin}/health`);
   await runRill(["admin", "create", "--username", "admin"]);
 
   const startedAt = performance.now();
@@ -169,12 +174,12 @@ try {
   footprintSamples.push(physicalFootprint(service.pid));
 
   const ingestionStartRss = rssBytes(service.pid);
-  await addAndPoll("Measured RSS", "http://127.0.0.1:3011/rss.xml");
+  await addAndPoll("Measured RSS", `${fixtureOrigin}/rss.xml`);
   const ingestionRssBytes = await sampleFor(service.pid, 3_000, ingestionStartRss);
   footprintSamples.push(physicalFootprint(service.pid));
 
   const collectionStartRss = rssBytes(service.pid);
-  await addAndPoll("Measured large roundup", "http://127.0.0.1:3011/large-rss.xml");
+  await addAndPoll("Measured large roundup", `${fixtureOrigin}/large-rss.xml`);
   const collectionRssBytes = await sampleFor(service.pid, 5_000, collectionStartRss);
   footprintSamples.push(physicalFootprint(service.pid));
 

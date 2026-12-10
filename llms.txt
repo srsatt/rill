@@ -1,0 +1,8 @@
+# Rill
+
+> Rill is a self-hosted reader for feeds, public Telegram channels, and email newsletters. Create a personal API token in Settings → API access to read Rill or configure sources, streams, and digest schedules from an agent.
+
+## API
+
+- [API guide](docs/api.md): Bearer access, browser authentication, endpoints, and examples.
+- [OpenAPI document](docs/openapi.yaml): Existing machine-readable API description; some newer endpoints are documented only in the API guide.

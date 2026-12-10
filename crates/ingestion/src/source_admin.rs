@@ -1,4 +1,12 @@
 impl IngestionService {
+    pub fn rename_source(&self, source_id: &str, user_id: &str, is_admin: bool, name: &str) -> Result<(), IngestionError> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 200 { return Err(IngestionError::Invalid("invalid source name".into())); }
+        let changed = self.pool.with_connection(|connection| connection.execute("UPDATE source_instances SET name=?3,updated_at=unixepoch() WHERE id=?1 AND (?4 OR owner_user_id=?2)", params![source_id,user_id,name,is_admin]))?;
+        if changed == 0 { return Err(IngestionError::Invalid("source is not editable".into())); }
+        Ok(())
+    }
+
     pub fn source_kind(&self, source_id: &str) -> Result<String, IngestionError> {
         Ok(self.pool.with_connection(|connection| {
             connection.query_row(
@@ -47,12 +55,13 @@ impl IngestionService {
              CASE WHEN si.audience='subscribers' THEN coalesce(ss.enabled, 0) ELSE si.enabled END,
              (?2 = 1 OR si.owner_user_id = ?1),
              si.processing_prompt,
-             sh.last_success_at,\n\
+             si.summary_enabled, sh.last_success_at,\n\
              coalesce(sh.consecutive_failures, 0), sh.last_error_message\n\
              FROM source_instances si JOIN source_definitions sd ON sd.id = si.definition_id\n\
              LEFT JOIN source_subscriptions ss ON ss.source_instance_id=si.id AND ss.user_id=?1
              LEFT JOIN source_health sh ON sh.source_instance_id = si.id\n\
-             WHERE ?2 = 1 OR si.owner_user_id = ?1 OR si.audience='global' OR ss.user_id IS NOT NULL\n\
+             WHERE (?2 = 1 OR si.owner_user_id = ?1 OR si.audience='global' OR ss.user_id IS NOT NULL)
+             AND NOT EXISTS (SELECT 1 FROM hidden_shared_sources h WHERE h.source_instance_id=si.id AND h.user_id=?1)\n\
              ORDER BY si.name COLLATE NOCASE",
         )?;
         let rows = statement.query_map(params![user_id, is_admin], |row| {
@@ -65,12 +74,35 @@ impl IngestionService {
                 enabled: row.get::<_, i64>(5)? != 0,
                 editable: row.get::<_, i64>(6)? != 0,
                 processing_prompt: row.get(7)?,
-                last_success_at: row.get(8)?,
-                consecutive_failures: row.get(9)?,
-                last_error_message: row.get(10)?,
+                summary_enabled: row.get(8)?,
+                last_success_at: row.get(9)?,
+                consecutive_failures: row.get(10)?,
+                last_error_message: row.get(11)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    pub fn set_source_summary_enabled(&self, source_id: &str, user_id: &str, is_admin: bool, enabled: bool) -> Result<(), IngestionError> {
+        let mut connection = self.pool.connection()?;
+        let transaction = connection.transaction()?;
+        if transaction.execute("UPDATE source_instances SET summary_enabled=?3, updated_at=unixepoch() WHERE id=?1 AND (?4 OR owner_user_id=?2)", params![source_id, user_id, enabled, is_admin])? == 0 {
+            return Err(IngestionError::Invalid("source is not editable".into()));
+        }
+        let documents = {
+            let mut statement = transaction.prepare("SELECT DISTINCT document_id FROM document_curators WHERE source_instance_id=?1")?;
+            statement.query_map([source_id], |row| row.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        transaction.commit()?;
+        drop(connection);
+        let update_id = Uuid::new_v4();
+        for document_id in documents {
+            self.jobs.enqueue(JobKind::GenerateSummary, &json!({"documentId": document_id}), EnqueueOptions {
+                idempotency_key: Some(format!("GenerateSummary:{document_id}:source-summary:{update_id}")),
+                ..Default::default()
+            })?;
+        }
+        Ok(())
     }
 
     pub fn set_source_processing_prompt(
@@ -224,9 +256,9 @@ impl IngestionService {
         )?;
         transaction.commit()?;
         drop(connection);
-        if enabled {
+        if enabled && self.source_kind(source_id)? != "push" {
             self.schedule_poll(source_id, None)?;
-        } else {
+        } else if !enabled {
             self.cancel_queued_polls_if_inactive(source_id)?;
         }
         Ok(())
@@ -238,6 +270,14 @@ impl IngestionService {
         user_id: &str,
         is_admin: bool,
     ) -> Result<Option<String>, IngestionError> {
+        if !is_admin {
+            let is_shared: bool = self.pool.with_connection(|connection| connection.query_row(
+                "SELECT EXISTS(SELECT 1 FROM source_instances WHERE id=?1 AND audience='global' AND coalesce(owner_user_id,'')!=?2)", params![source_id,user_id], |row| row.get(0)))?;
+            if is_shared {
+                self.pool.with_connection(|connection| connection.execute("INSERT INTO hidden_shared_sources(user_id,source_instance_id) VALUES (?1,?2) ON CONFLICT DO NOTHING", params![user_id,source_id]))?;
+                return Ok(None);
+            }
+        }
         if !self.can_manage_source(source_id, user_id, is_admin)? {
             return Err(IngestionError::Invalid("source is not manageable".into()));
         }

@@ -1,27 +1,23 @@
-import { createSignal, onMount } from "solid-js";
+import { createSignal, onCleanup, onMount } from "solid-js";
 import { render } from "solid-js/web";
 import type { StoryCardModel, StreamLink } from "../../generated/render-contract";
 import { accountLinks, primaryLinks } from "../components/ModernShell";
-import { BookmarkCheckIcon, BookmarkIcon, EyeIcon, EyeOffIcon, SlidersHorizontalIcon, ThumbsDownIcon, ThumbsUpIcon } from "../components/icons";
-import { StoryCard } from "../components/StoryCard";
-import { Alert, AlertDescription } from "../components/ui/alert";
-import { Avatar, AvatarFallback } from "../components/ui/avatar";
-import { Button } from "../components/ui/button";
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
-} from "../components/ui/dropdown-menu";
-import {
-  Select, SelectContent, SelectItem, SelectLabel, SelectTrigger, SelectValue,
-} from "../components/ui/select";
-import { Separator } from "../components/ui/separator";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "../components/ui/sheet";
-import { Switch, SwitchControl, SwitchLabel, SwitchThumb } from "../components/ui/switch";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
-import { TextField, TextFieldInput, TextFieldLabel } from "../components/ui/text-field";
-import { Toggle } from "../components/ui/toggle";
+import { BookmarkCheckIcon, BookmarkIcon, EyeIcon, EyeOffIcon, SearchIcon, SlidersHorizontalIcon, ThumbsDownIcon, ThumbsUpIcon } from "../components/icons";
+import { StoryItem } from "../components/StoryItem";
 import { currentTheme, setTheme, type Theme } from "../theme";
 
 const [theme, setActiveTheme] = createSignal<Theme>(currentTheme());
+const [compact, setCompact] = createSignal(readCompact());
+
+function readCompact(): boolean {
+  try { return localStorage.getItem("rill-compact") === "true"; } catch { return false; }
+}
+
+function chooseCompact(value: boolean): void {
+  setCompact(value);
+  try { localStorage.setItem("rill-compact", String(value)); } catch { /* Storage can be unavailable in private browsing. */ }
+  document.querySelector<HTMLElement>("[data-story-list]")?.classList.toggle("compact-stories", value);
+}
 
 function chooseTheme(value: string): void {
   if (value !== "light" && value !== "dark") return;
@@ -40,6 +36,7 @@ async function mutate(path: string, body: unknown): Promise<boolean> {
   const response = await fetch(path, {
     method: "POST",
     credentials: "same-origin",
+    keepalive: true,
     headers: { "content-type": "application/json", "x-csrf-token": csrf },
     body: JSON.stringify(body),
   });
@@ -64,64 +61,47 @@ function parseStreams(value: string | undefined): StreamLink[] {
   }
 }
 
-function MobileNavigation(props: { username: string; streams: StreamLink[]; activeStream: string; activeHref: string }) {
-  return (
-    <Sheet>
-      <SheetTrigger as={Button} variant="outline" size="sm">Menu</SheetTrigger>
-      <SheetContent position="left" class="mobile-sheet">
-        <SheetHeader>
-          <SheetTitle>Rill navigation</SheetTitle>
-          <SheetDescription>Open a library view or stream.</SheetDescription>
-        </SheetHeader>
-        <nav class="sheet-nav" aria-label="Main navigation">
-          {primaryLinks.map(({ href, label }) => <a href={href} aria-current={props.activeHref === href ? "page" : undefined}>{label}</a>)}
-        </nav>
-        {props.streams.length > 0 && (
-          <>
-            <Separator />
-            <nav class="sheet-nav" aria-label="Streams">
-              <h3>Streams</h3>
-              {props.streams.map((stream) => <a href={`/stream/${stream.slug}`} aria-current={stream.slug === props.activeStream ? "page" : undefined}>{stream.name}</a>)}
-            </nav>
-          </>
-        )}
-        <Separator />
-        <p class="sheet-account">Signed in as <strong>{props.username}</strong></p>
-        <nav class="sheet-nav" aria-label="Account">
-          {accountLinks.map(({ href, label }) => <a href={href} aria-current={props.activeHref === href ? "page" : undefined}>{label}</a>)}
-        </nav>
-        <div class="theme-picker" aria-label="Theme">
-          <span>Theme</span>
-          <div class="theme-picker-controls">
-            <Button type="button" variant={theme() === "light" ? "secondary" : "ghost"} size="sm" aria-pressed={theme() === "light"} onClick={() => chooseTheme("light")}>Light</Button>
-            <Button type="button" variant={theme() === "dark" ? "secondary" : "ghost"} size="sm" aria-pressed={theme() === "dark"} onClick={() => chooseTheme("dark")}>Dark</Button>
-          </div>
-        </div>
-      </SheetContent>
-    </Sheet>
-  );
+function ThemeAndDensity() {
+  return <div class="theme-picker" aria-label="Display">
+    <label class="display-toggle"><span>Dark theme</span><input type="checkbox" role="switch" checked={theme() === "dark"} onChange={(event) => chooseTheme(event.currentTarget.checked ? "dark" : "light")} /></label>
+    <label class="display-toggle"><span>Compact view</span><input type="checkbox" role="switch" checked={compact()} onChange={(event) => chooseCompact(event.currentTarget.checked)} /></label>
+  </div>;
+}
+
+function MobileNavigation(props: { username: string; host: HTMLElement; activeStream: string; activeHref: string; digestStreams: boolean }) {
+  let dialog!: HTMLDialogElement;
+  const [streams, setStreams] = createSignal(parseStreams(props.host.dataset.streams));
+  const [readerHref, setReaderHref] = createSignal(props.host.dataset.readerHref ?? "/reader");
+  const open = () => {
+    setStreams(parseStreams(props.host.dataset.streams));
+    setReaderHref(props.host.dataset.readerHref ?? "/reader");
+    dialog.showModal();
+    activateStreamColors(dialog);
+  };
+  return <>
+    <button class="secondary-action" type="button" onClick={open}>Menu</button>
+    <dialog ref={dialog} class="mobile-sheet" aria-labelledby="mobile-nav-title">
+      <header><h2 id="mobile-nav-title">Rill navigation</h2><button type="button" class="ghost" aria-label="Close" onClick={() => dialog.close()}>×</button></header>
+      <nav class="sheet-nav" aria-label="Main navigation">{primaryLinks.map(({ href, label }) => <a href={href === "/reader" ? readerHref() : href} data-reader-link={href === "/reader" ? "" : undefined} aria-current={props.activeHref === href ? "page" : undefined}>{label}</a>)}</nav>
+      {streams().length ? <nav class="sheet-nav" aria-label="Streams"><h3>Streams</h3>{streams().map((stream, index) => <a data-stream-color={stream.slug} href={props.digestStreams ? (stream.slug === "all" ? "/digests" : `/digests?stream=${encodeURIComponent(stream.slug)}`) : `/stream/${stream.slug}`} aria-current={stream.slug === props.activeStream ? "page" : undefined}><span class="stream-dot" data-stream-slot={String(index % 5)} aria-hidden="true" />{stream.name}</a>)}</nav> : null}
+      <p class="sheet-account">Signed in as <strong>{props.username}</strong></p>
+      <nav class="sheet-nav" aria-label="Account">{accountLinks.map(({ href, label }) => <a href={href}>{label}</a>)}</nav>
+      {ThemeAndDensity()}
+    </dialog>
+  </>;
 }
 
 function AccountMenu(props: { username: string }) {
-  return (
-    <DropdownMenu modal={false} placement="top-end">
-      <DropdownMenuTrigger as={Button} variant="ghost" class="account-menu-trigger" aria-label={`Account menu for ${props.username}`}>
-        <Avatar class="size-9"><AvatarFallback class="account-avatar !bg-primary !text-primary-foreground">{props.username.slice(0, 1).toUpperCase()}</AvatarFallback></Avatar>
-        <strong>{props.username}</strong>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent class="max-h-[min(24rem,calc(100dvh-1rem))] w-56 overflow-y-auto">
-        <DropdownMenuLabel>{props.username}</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {accountLinks.map(({ href, label }) => <DropdownMenuItem as="a" href={href} class="pl-8 no-underline">{label}</DropdownMenuItem>)}
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel class="pl-8">Theme</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={theme()} onChange={chooseTheme}>
-          <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+  let menu!: HTMLDetailsElement;
+  onMount(() => {
+    const dismiss = (event: PointerEvent) => { if (!menu.contains(event.target as Node)) menu.open = false; };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape" && menu.open) { menu.open = false; menu.querySelector<HTMLElement>("summary")?.focus(); } };
+    document.addEventListener("pointerdown", dismiss); document.addEventListener("keydown", escape);
+    onCleanup(() => { document.removeEventListener("pointerdown", dismiss); document.removeEventListener("keydown", escape); });
+  });
+  return <details ref={menu} class="account-menu"><summary class="account-menu-trigger" aria-label={`Account menu for ${props.username}`}>
+    <span class="account-avatar" aria-hidden="true">{props.username.slice(0, 1).toUpperCase()}</span><strong>{props.username}</strong>
+  </summary><div class="account-menu-content"><nav aria-label="Account">{accountLinks.map(({ href, label }) => <a href={href}>{label}</a>)}</nav>{ThemeAndDensity()}</div></details>;
 }
 
 interface FeedSource { id: string; name: string; }
@@ -130,21 +110,20 @@ let refreshFeedRows = (): void => {};
 
 function FeedToolbar() {
   const topics = ["All topics", ...Array.from(new Set(
-    Array.from(document.querySelectorAll<HTMLElement>("[data-story-id]"))
+      Array.from(document.querySelectorAll<HTMLElement>("article.story-row[data-story-id]"))
       .flatMap((row) => (row.dataset.topics ?? "").split(",").filter(Boolean)),
   )).sort((left, right) => left.localeCompare(right))];
-  const [view, setView] = createSignal("all");
+  const [view] = createSignal(new URLSearchParams(window.location.search).get("unread") === "true" ? "unread" : "all");
   const [query, setQuery] = createSignal("");
   const [topic, setTopic] = createSignal("All topics");
   const [sources, setSources] = createSignal<FeedSource[]>([]);
   const [sourceId, setSourceId] = createSignal("");
   const [sort, setSort] = createSignal("Ranked");
-  const [compact, setCompact] = createSignal(false);
 
   const updateRows = () => {
     const list = document.querySelector<HTMLElement>("[data-story-list]");
     if (!list) return;
-    const rows = Array.from(list.querySelectorAll<HTMLElement>("[data-story-id]"));
+    const rows = Array.from(list.querySelectorAll<HTMLElement>("article.story-row[data-story-id]"));
     const normalizedQuery = query().trim().toLocaleLowerCase();
     for (const row of rows) {
       const matchesQuery = !normalizedQuery || (row.textContent ?? "").toLocaleLowerCase().includes(normalizedQuery);
@@ -158,88 +137,88 @@ function FeedToolbar() {
       if (sort() === "Newest") return (right.dataset.publishedAt ?? "").localeCompare(left.dataset.publishedAt ?? "");
       return Number(left.dataset.rank ?? "0") - Number(right.dataset.rank ?? "0");
     });
-    for (const row of rows) {
-      const item: HTMLElement | null = row.parentElement === list ? row : row.closest<HTMLElement>(".infinite-feed-page");
-      if (item?.parentElement === list) list.append(item);
-    }
+    const items = rows.map((row) => row.parentElement === list ? row : row.closest<HTMLElement>(".infinite-feed-page")).filter((item): item is HTMLElement => item?.parentElement === list);
+    const currentItems = Array.from(list.children).filter((item) => items.includes(item as HTMLElement));
+    if (items.some((item, index) => currentItems[index] !== item)) for (const item of items) list.append(item);
   };
   refreshFeedRows = updateRows;
   onMount(() => {
+    updateRows();
     void fetch("/api/v1/sources", { credentials: "same-origin" })
       .then(async (response) => response.ok ? response.json() as Promise<FeedSource[]> : [])
       .then(setSources);
   });
 
-  return (
-    <details class="feed-filters">
-      <summary aria-label="Filters" title="Filters"><SlidersHorizontalIcon /><span>Filters</span></summary>
-      <div class="feed-filter-panel" aria-label="Story filters">
-          <Tabs class="feed-view-filter" value={view()} onChange={(value) => { setView(value); updateRows(); }}>
-            <TabsList aria-label="Story view">
-              <TabsTrigger value="all">All</TabsTrigger>
-              <TabsTrigger value="unread">Unread</TabsTrigger>
-            </TabsList>
-            <TabsContent value="all" class="sr-only">Showing all stories.</TabsContent>
-            <TabsContent value="unread" class="sr-only">Showing stories not marked read.</TabsContent>
-          </Tabs>
-          <TextField class="feed-search">
-            <TextFieldLabel class="sr-only">Filter stories</TextFieldLabel>
-            <TextFieldInput type="search" placeholder="Filter stories" value={query()} onInput={(event) => { setQuery(event.currentTarget.value); updateRows(); }} />
-          </TextField>
-          <Select<string>
-            options={topics}
-            value={topic()}
-            onChange={(value) => { if (value) setTopic(value); updateRows(); }}
-            class="feed-topic"
-            itemComponent={(itemProps) => <SelectItem item={itemProps.item}>{itemProps.item.rawValue}</SelectItem>}
-          >
-            <SelectLabel class="sr-only">Topic</SelectLabel>
-            <SelectTrigger class="feed-sort"><SelectValue<string>>{(state) => state.selectedOption()}</SelectValue></SelectTrigger>
-            <SelectContent />
-          </Select>
-          <label class="feed-source">
-            <span class="sr-only">Source</span>
-            <select aria-label="Source" value={sourceId()} onChange={(event) => { setSourceId(event.currentTarget.value); updateRows(); }}>
-              <option value="">All sources</option>
-              {sources().map((source) => <option value={source.id}>{source.name}</option>)}
-            </select>
-          </label>
-          <Select<string>
-            options={["Ranked", "Newest"]}
-            value={sort()}
-            onChange={(value) => { if (value) setSort(value); updateRows(); }}
-            class="feed-order"
-            itemComponent={(itemProps) => <SelectItem item={itemProps.item}>{itemProps.item.rawValue}</SelectItem>}
-          >
-            <SelectLabel class="sr-only">Story order</SelectLabel>
-            <SelectTrigger class="feed-sort"><SelectValue<string>>{(state) => state.selectedOption()}</SelectValue></SelectTrigger>
-            <SelectContent />
-          </Select>
-          <Switch checked={compact()} onChange={(value) => { setCompact(value); updateRows(); }} class="compact-switch">
-            <SwitchControl><SwitchThumb /></SwitchControl>
-            <SwitchLabel>Compact</SwitchLabel>
-          </Switch>
-      </div>
-    </details>
-  );
+  const allUrl = new URL(window.location.href); allUrl.searchParams.delete("unread");
+  const unreadUrl = new URL(allUrl); unreadUrl.searchParams.set("unread", "true");
+  return <div class="feed-controls"><details name="feed-panel" class="feed-search-toggle">
+    <summary aria-label="Search" title="Search"><SearchIcon /></summary>
+    <div class="feed-filter-panel"><label><span class="sr-only">Filter loaded stories</span><input type="search" placeholder="Search stories" value={query()} onInput={(event) => { setQuery(event.currentTarget.value); updateRows(); }} /></label></div>
+  </details><details name="feed-panel" class="feed-filters">
+    <summary aria-label="Filters" title="Filters"><SlidersHorizontalIcon /></summary>
+    <div class="feed-filter-panel" aria-label="Story filters">
+      <nav class="feed-view-filter" aria-label="Story view"><a href={allUrl.href} aria-current={view() === "all" ? "page" : undefined}>All</a><a href={unreadUrl.href} aria-current={view() === "unread" ? "page" : undefined}>Unread</a></nav>
+      <label class="feed-topic"><span class="sr-only">Topic</span><select value={topic()} onChange={(event) => { setTopic(event.currentTarget.value); updateRows(); }}>{topics.map((item) => <option value={item}>{item}</option>)}</select></label>
+      <label class="feed-source"><span class="sr-only">Source</span><select value={sourceId()} onChange={(event) => { setSourceId(event.currentTarget.value); updateRows(); }}><option value="">All sources</option>{sources().map((source) => <option value={source.id}>{source.name}</option>)}</select></label>
+      <label class="feed-order"><span class="sr-only">Story order</span><select value={sort()} onChange={(event) => { setSort(event.currentTarget.value); updateRows(); }}><option>Ranked</option><option>Newest</option></select></label>
+    </div>
+  </details></div>;
+
 }
 
-function StoryFeedback(props: { storyId: string }) {
-  const [selected, setSelected] = createSignal("");
+function StoryFeedback(props: { storyId: string; initialFavorite: boolean; initialFeedback: string }) {
+  const [selected, setSelected] = createSignal(props.initialFeedback);
+  const [favorite, setFavorite] = createSignal(props.initialFavorite);
   const [busy, setBusy] = createSignal(false);
   const choose = async (feedback: string) => {
     if (busy()) return;
     setBusy(true);
-    if (await mutate(`/api/v1/stories/${props.storyId}/feedback`, { feedback })) setSelected(feedback);
+    if (await mutate(`/api/v1/stories/${props.storyId}/feedback`, { feedback })) {
+      if (feedback === "favorite") { setFavorite(true); const row = document.querySelector<HTMLElement>(`[data-story-id="${CSS.escape(props.storyId)}"]`); if (row) row.dataset.favorite = "true"; } else setSelected(feedback);
+    }
     setBusy(false);
   };
   return (
     <div class="feedback" aria-label="Story feedback">
-       <Toggle aria-label="Like" title="Like" pressed={selected() === "like"} onChange={() => void choose("like")} disabled={busy()} variant="outline" size="sm"><ThumbsUpIcon /><span class="feedback-label">Like</span></Toggle>
-       <Toggle aria-label="Dislike" title="Dislike" pressed={selected() === "dislike"} onChange={() => void choose("dislike")} disabled={busy()} variant="outline" size="sm"><ThumbsDownIcon /><span class="feedback-label">Dislike</span></Toggle>
-       <Toggle aria-label="Favorite" title="Favorite" pressed={selected() === "favorite"} onChange={() => void choose("favorite")} disabled={busy()} variant="outline" size="sm"><BookmarkIcon /><span class="feedback-label">Favorite</span></Toggle>
+       <button type="button" aria-label="Like" title="Like" aria-pressed={selected() === "like"} onClick={() => void choose("like")} disabled={busy()}><ThumbsUpIcon /></button>
+       <button type="button" aria-label="Dislike" title="Dislike" aria-pressed={selected() === "dislike"} onClick={() => void choose("dislike")} disabled={busy()}><ThumbsDownIcon /></button>
+       <button type="button" aria-label="Favorite" title="Favorite" aria-pressed={favorite()} onClick={() => void choose("favorite")} disabled={busy()}><BookmarkIcon /></button>
     </div>
   );
+}
+
+function StoryReadToggle(props: { storyId: string; initialRead: boolean; host: HTMLElement }) {
+  const [read, setRead] = createSignal(props.initialRead);
+  const [error, setError] = createSignal(false);
+  const [busy, setBusy] = createSignal(false);
+  const toggle = async () => {
+    if (busy()) return;
+    setBusy(true);
+    const next = !read();
+    try {
+      if (!await mutate(`/api/v1/stories/${props.storyId}/read-state`, { read: next })) throw new Error("request failed");
+      setRead(next); setError(false);
+      const row = props.host.closest<HTMLElement>("[data-story-id]");
+      if (row) { row.dataset.read = String(next); row.dispatchEvent(new CustomEvent("rill:read-change", { bubbles: true })); }
+      refreshFeedRows();
+    } catch { setError(true); }
+    finally { setBusy(false); }
+  };
+  onMount(() => {
+    const row = props.host.closest<HTMLElement>(".story-row");
+    if (!row) return;
+    let timer: number | undefined;
+    const markRead = () => { if (!read() && !busy()) void toggle(); };
+    const enter = (event: PointerEvent) => { if (event.pointerType === "mouse") timer = window.setTimeout(markRead, 1000); };
+    const leave = () => window.clearTimeout(timer);
+    const click = (event: MouseEvent) => {
+      const target = event.target as Element;
+      if (target.closest('a, [aria-label="Favorite"]')) markRead();
+    };
+    row.addEventListener("pointerenter", enter); row.addEventListener("pointerleave", leave); row.addEventListener("click", click);
+    onCleanup(() => { leave(); row.removeEventListener("pointerenter", enter); row.removeEventListener("pointerleave", leave); row.removeEventListener("click", click); });
+  });
+  return <><button type="button" class="read-dot" aria-label={read() ? "Mark unread" : "Mark read"} title={read() ? "Mark unread" : "Mark read"} aria-pressed={!read()} aria-busy={busy()} onClick={() => void toggle()}><span aria-hidden="true" /></button>{error() && <span role="alert" class="read-dot-error">Could not update read state.</span>}</>;
 }
 
 function StoryActions(props: { storyId: string; initialRead: boolean; initialFavorite: boolean; initialFeedback: string }) {
@@ -260,12 +239,12 @@ function StoryActions(props: { storyId: string; initialRead: boolean; initialFav
   };
   return (
     <div class="story-actions-client">
-      {error() && <Alert variant="destructive"><AlertDescription>{error()}</AlertDescription></Alert>}
+      {error() && <p role="alert" data-variant="error">{error()}</p>}
       <div class="feedback" aria-label="Story controls">
-        <Button type="button" variant="outline" size="sm" onClick={() => void setReadState()}>{read() ? <EyeOffIcon /> : <EyeIcon />} Mark {read() ? "unread" : "read"}</Button>
-        <Toggle pressed={feedback() === "like"} onChange={() => void setStoryFeedback("like")} variant="outline" size="sm"><ThumbsUpIcon /> Like</Toggle>
-        <Toggle pressed={feedback() === "dislike"} onChange={() => void setStoryFeedback("dislike")} variant="outline" size="sm"><ThumbsDownIcon /> Dislike</Toggle>
-        <Toggle pressed={favorite()} onChange={() => void setStoryFeedback("favorite")} variant="outline" size="sm">{favorite() ? <BookmarkCheckIcon /> : <BookmarkIcon />} {favorite() ? "Favorited" : "Favorite"}</Toggle>
+        <button type="button" class="outline" aria-label={read() ? "Mark unread" : "Mark read"} title={read() ? "Mark unread" : "Mark read"} onClick={() => void setReadState()}>{read() ? <EyeOffIcon /> : <EyeIcon />}</button>
+        <button type="button" aria-label="Like" title="Like" aria-pressed={feedback() === "like"} onClick={() => void setStoryFeedback("like")}><ThumbsUpIcon /></button>
+        <button type="button" aria-label="Dislike" title="Dislike" aria-pressed={feedback() === "dislike"} onClick={() => void setStoryFeedback("dislike")}><ThumbsDownIcon /></button>
+        <button type="button" aria-label="Favorite" title="Favorite" aria-pressed={favorite()} onClick={() => void setStoryFeedback("favorite")}>{favorite() ? <BookmarkCheckIcon /> : <BookmarkIcon />}</button>
       </div>
     </div>
   );
@@ -274,14 +253,85 @@ function StoryActions(props: { storyId: string; initialRead: boolean; initialFav
 interface StreamFeedResponse {
   stories: StoryCardModel[];
   hasMore: boolean;
+  rankingPending: boolean;
 }
 
-function activateStoryFeedback(root: ParentNode): void {
+function activateBackgroundRanking(): Promise<void> {
+  const list = document.querySelector<HTMLElement>("[data-story-list][data-ranking-pending=true]");
+  if (!list) return Promise.resolve();
+  const initial = Array.from(list.querySelectorAll<HTMLElement>(":scope > [data-story-id]"));
+  if (initial.length === 0) return Promise.resolve();
+  return new Promise((resolve) => {
+  let interrupted = false;
+  let finished = false;
+  const events = ["pointerdown", "keydown", "wheel", "touchstart"];
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    for (const name of events) window.removeEventListener(name, stop);
+    resolve();
+  };
+  const stop = () => { interrupted = true; finish(); };
+  for (const name of events) window.addEventListener(name, stop, { once: true, passive: true });
+  const slug = encodeURIComponent(list.dataset.rankingStream ?? "all");
+  const started = Date.now();
+  const poll = () => {
+    if (interrupted || !list.isConnected || Date.now() - started > 60_000) { finish(); return; }
+    void fetch(`/api/v1/streams/${slug}/feed?limit=5${new URLSearchParams(window.location.search).get("unread") === "true" ? "&unread=true" : ""}`, { credentials: "same-origin" })
+      .then(async (response) => {
+        if (!response.ok) { finish(); return; }
+        const page = await response.json() as StreamFeedResponse;
+        if (interrupted || !list.isConnected) { finish(); return; }
+        if (page.rankingPending) { window.setTimeout(poll, 1000); return; }
+        const current = Array.from(list.querySelectorAll<HTMLElement>(":scope > [data-story-id]"));
+        if (list.children.length !== initial.length || current.length !== initial.length || current.some((row, i) => row !== initial[i]) || page.stories.length !== initial.length) { finish(); return; }
+        const byId = new Map(current.map((row) => [row.dataset.storyId, row]));
+        const desired = page.stories.map((story) => story.id);
+        if (desired.every((id, i) => current[i]?.dataset.storyId === id)) { list.dataset.rankingMode = "ranked"; finish(); return; }
+        const nodes = page.stories.map((story, index) => {
+          let row = byId.get(story.id);
+          if (!row) {
+            const host = document.createElement("div");
+            host.className = "infinite-feed-page";
+            render(() => <StoryItem story={story} />, host);
+            activateStoryFeedback(host);
+            row = host;
+          }
+          const item = row.matches("[data-story-id]") ? row : row.querySelector<HTMLElement>("[data-story-id]");
+          if (item) item.dataset.rank = String(index);
+          return row;
+        });
+        list.replaceChildren(...nodes);
+        list.dataset.rankingMode = "ranked";
+        refreshFeedRows();
+        finish();
+      })
+      .catch(finish);
+  };
+  poll();
+  });
+}
+
+export function activateStoryFeedback(root: ParentNode): void {
+  root.querySelectorAll<HTMLElement>("[data-story-read-toggle]").forEach((host) => {
+    if (host.dataset.enhanced === "true") return;
+    render(() => <StoryReadToggle storyId={host.closest<HTMLElement>("[data-story-id]")?.dataset.storyId ?? ""} initialRead={host.dataset.read === "true"} host={host} />, host);
+    host.dataset.enhanced = "true";
+  });
   root.querySelectorAll<HTMLElement>("[data-story-feedback-enhancement]").forEach((host) => {
     if (host.dataset.enhanced === "true") return;
-    render(() => <StoryFeedback storyId={host.dataset.storyId ?? ""} />, host);
+    render(() => <StoryFeedback storyId={host.dataset.storyId ?? ""} initialFavorite={host.dataset.favorite === "true"} initialFeedback={host.dataset.feedback ?? ""} />, host);
     finishMount(host);
   });
+}
+
+export function activateStreamColors(root: ParentNode = document): void {
+  void fetch("/api/v1/stream-colors", { credentials: "same-origin" }).then(async (response): Promise<Record<string, string>> => response.ok ? response.json() as Promise<Record<string, string>> : {}).then((colors) => {
+    root.querySelectorAll<HTMLElement>("[data-stream-color]").forEach((link) => {
+      const color = colors[link.dataset.streamColor ?? ""];
+      if (color && /^#[0-9a-f]{6}$/i.test(color)) link.querySelector<HTMLElement>(".stream-dot")?.style.setProperty("background-color", color);
+    });
+  }).catch(() => {});
 }
 
 function activateInfiniteFeed(): void {
@@ -294,7 +344,9 @@ function activateInfiniteFeed(): void {
     if (busy || !entries.some((entry) => entry.isIntersecting)) return;
     busy = true;
     const slug = encodeURIComponent(sentinel.dataset.stream ?? "all");
-    void fetch(`/api/v1/streams/${slug}/feed?offset=${offset}&limit=10`, { credentials: "same-origin" })
+    const local = list.dataset.rankingMode === "local" ? "&local=true" : "";
+    const unread = new URLSearchParams(window.location.search).get("unread") === "true" ? "&unread=true" : "";
+    void fetch(`/api/v1/streams/${slug}/feed?offset=${offset}&limit=10${local}${unread}`, { credentials: "same-origin" })
       .then(async (response) => {
         if (!response.ok) throw new Error();
         const page = await response.json() as StreamFeedResponse;
@@ -303,7 +355,7 @@ function activateInfiniteFeed(): void {
             const host = document.createElement("div");
             host.className = "infinite-feed-page";
             list.append(host);
-            render(() => <StoryCard story={story} />, host);
+            render(() => <StoryItem story={story} />, host);
             const row = host.querySelector<HTMLElement>("[data-story-id]");
             if (row) row.dataset.rank = String(offset + index);
             activateStoryFeedback(host);
@@ -323,10 +375,11 @@ function activateInfiniteFeed(): void {
 }
 
 export function activateModernEnhancements(): void {
-  document.querySelectorAll<HTMLElement>("[data-story-id]").forEach((row, rank) => { row.dataset.rank = String(rank); });
+  activateStreamColors();
+  document.querySelectorAll<HTMLElement>("article.story-row[data-story-id]").forEach((row, rank) => { row.dataset.rank = String(rank); });
 
   document.querySelectorAll<HTMLElement>("[data-mobile-nav-enhancement]").forEach((host) => {
-    render(() => <MobileNavigation username={host.dataset.username ?? "Account"} streams={parseStreams(host.dataset.streams)} activeStream={host.dataset.activeStream ?? ""} activeHref={host.dataset.activeHref ?? ""} />, host);
+    render(() => <MobileNavigation username={host.dataset.username ?? "Account"} host={host} activeStream={host.dataset.activeStream ?? ""} activeHref={host.dataset.activeHref ?? ""} digestStreams={host.dataset.digestStreams === "true"} />, host);
     finishMount(host);
   });
   document.querySelectorAll<HTMLElement>("[data-account-enhancement]").forEach((host) => {
@@ -342,5 +395,5 @@ export function activateModernEnhancements(): void {
     render(() => <StoryActions storyId={host.dataset.storyId ?? ""} initialRead={host.dataset.read === "true"} initialFavorite={host.dataset.favorite === "true"} initialFeedback={host.dataset.feedback ?? ""} />, host);
     finishMount(host);
   });
-  activateInfiniteFeed();
+  void activateBackgroundRanking().finally(activateInfiniteFeed);
 }

@@ -11,9 +11,10 @@ function adminSection(id: string, tab: string, title: string, description: strin
 export function Admin(props: { page: AdminPageModel }) {
   return ModernShell({
     username: props.page.username,
+    streams: props.page.streams,
     activeHref: "/admin",
     children: <div class="admin-page">
-      <header class="page-header"><div><h1>{props.page.title}</h1><p>Manage people, sources, providers, jobs, and audit history.</p></div></header>
+      <header class="page-header"><div><h1>{props.page.title}</h1></div></header>
       <p id="admin-error" role="alert" class="error" hidden></p>
       <div class="settings-tabs admin-tabs" role="tablist" aria-label="Administration">
         <button type="button" role="tab" id="admin-tab-users" aria-controls="admin-panel-users" aria-selected="true" tabindex="0" data-admin-tab="users">Users</button>

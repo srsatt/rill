@@ -7,7 +7,7 @@ use std::{
 use async_trait::async_trait;
 use futures_util::StreamExt;
 use reqwest::{Client, Method, StatusCode};
-use serde::{Deserialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use tokio::time::sleep;
 use url::Url;
@@ -23,7 +23,7 @@ const SUMMARY_SYSTEM_PROMPT: &str = r#"Return only JSON with this shape: {"inclu
 
 These rules apply to every source:
 - By default, write in the source language. User-wide or source-specific instructions may request translation or preservation of selected languages.
-- If the complete source text is already short (at most about 500 characters or three sentences) and human-readable, copy it verbatim into summary instead of paraphrasing it.
+- If the complete source text is already short (at most about 500 characters or three sentences) and human-readable, copy it verbatim into summary instead of paraphrasing it, unless translation is requested; in that case preserve its full meaning in the requested language.
 - Never reproduce raw JSON, HTML, XML, source code, serialized metadata, opaque identifiers, access keys, or request/response fields. State the human-readable meaning instead. If no meaning can be recovered, use a brief placeholder explaining that the content is available at the original link.
 - Prefer concrete facts, numbers, new claims, and consequences. Avoid generic phrases such as "this article discusses".
 
@@ -92,6 +92,125 @@ impl HttpProviderConfig {
 }
 
 include!("client.rs");
+
+const DECISION_TOPICS: &[&str] = &[
+    "technology",
+    "ai",
+    "world",
+    "science",
+    "business",
+    "culture",
+    "health",
+    "environment",
+];
+
+#[derive(Clone)]
+pub struct DecisionsProvider {
+    client: BoundedJsonClient,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DecisionsResult {
+    pub probabilities: std::collections::BTreeMap<String, f64>,
+    pub exclusion_probability: Option<f64>,
+    pub input_tokens: u64,
+}
+
+impl DecisionsProvider {
+    pub fn new(config: HttpProviderConfig) -> Result<Self, ModelError> {
+        Ok(Self {
+            client: BoundedJsonClient::new(config)?,
+        })
+    }
+
+    pub fn identity(&self) -> ModelIdentity {
+        self.client.config.identity.clone()
+    }
+
+    pub async fn classify(
+        &self,
+        text: &str,
+        instruction: Option<&str>,
+    ) -> Result<DecisionsResult, ModelError> {
+        let mut questions = DECISION_TOPICS
+            .iter()
+            .map(|topic| {
+                json!({
+                    "type": "predicate", "name": topic,
+                "instructions": format!("Is the main content substantially about {topic}?")
+                })
+            })
+            .collect::<Vec<_>>();
+        if let Some(instruction) = instruction.filter(|value| !value.trim().is_empty()) {
+            questions.push(json!({"type":"predicate", "name":"exclude",
+                "instructions": format!("Should the article be excluded under the reader instructions below? Exclude it only when its main subject clearly matches a stated exclusion criterion. Do not treat writing style or translation requests as exclusion criteria. If uncertain, do not exclude it. Reader instructions: {}", bounded_text(instruction, 4000))}));
+        }
+        let response = self
+            .client
+            .post(
+                "decisions",
+                &json!({
+                    "model": self.client.config.identity.model,
+                    "input": bounded_text(text, 12000),
+                    "questions": questions,
+                }),
+            )
+            .await?;
+        if response.get("model").and_then(Value::as_str)
+            != Some(self.client.config.identity.model.as_str())
+        {
+            return Err(ModelError::InvalidOutput(
+                "decision model differs from configured model".into(),
+            ));
+        }
+        let answers = response
+            .get("answers")
+            .and_then(Value::as_array)
+            .ok_or_else(|| ModelError::InvalidOutput("missing decision answers".into()))?;
+        let mut probabilities = std::collections::BTreeMap::new();
+        for answer in answers {
+            if answer.get("type").and_then(Value::as_str) == Some("refusal") {
+                return Err(ModelError::Unavailable("decision refused".into()));
+            }
+            let name = answer
+                .get("name")
+                .and_then(Value::as_str)
+                .ok_or_else(|| ModelError::InvalidOutput("missing decision name".into()))?;
+            let probability = answer
+                .get("probability")
+                .and_then(Value::as_f64)
+                .filter(|value| (0.0..=1.0).contains(value))
+                .ok_or_else(|| ModelError::InvalidOutput("invalid decision probability".into()))?;
+            if answer.get("type").and_then(Value::as_str) != Some("predicate")
+                || !(DECISION_TOPICS.contains(&name) || name == "exclude" && instruction.is_some())
+                || probabilities.insert(name.to_owned(), probability).is_some()
+            {
+                return Err(ModelError::InvalidOutput(
+                    "unexpected decision answer".into(),
+                ));
+            }
+        }
+        let exclusion_probability = probabilities.remove("exclude");
+        if probabilities.len() != DECISION_TOPICS.len()
+            || (instruction.is_some_and(|value| !value.trim().is_empty())
+                && exclusion_probability.is_none())
+        {
+            return Err(ModelError::InvalidOutput(
+                "incomplete decision answers".into(),
+            ));
+        }
+        let input_tokens = response
+            .pointer("/usage/input_tokens")
+            .or_else(|| response.pointer("/usage/prompt_tokens"))
+            .and_then(Value::as_u64)
+            .ok_or_else(|| ModelError::InvalidOutput("missing decision usage".into()))?;
+        Ok(DecisionsResult {
+            probabilities,
+            exclusion_probability,
+            input_tokens,
+        })
+    }
+}
 
 #[derive(Clone)]
 pub struct OpenAiCompatibleProvider {
@@ -332,6 +451,14 @@ impl HttpRecommendationProvider {
     }
 }
 
+fn bound_ranking_request(mut request: RankRequest, maximum: usize) -> RankRequest {
+    if request.candidates.len() > maximum {
+        request.candidates.truncate(maximum);
+        request.result_count = request.result_count.min(maximum);
+    }
+    request
+}
+
 #[async_trait]
 impl RecommendationProvider for HttpRecommendationProvider {
     fn identity(&self) -> ModelIdentity {
@@ -339,11 +466,7 @@ impl RecommendationProvider for HttpRecommendationProvider {
     }
 
     async fn rank(&self, request: RankRequest) -> Result<RankResponse, ModelError> {
-        if request.candidates.len() > self.client.config.maximum_batch_items {
-            return Err(ModelError::InvalidOutput(
-                "ranking batch is too large".into(),
-            ));
-        }
+        let request = bound_ranking_request(request, self.client.config.maximum_batch_items);
         let allowed = request
             .candidates
             .iter()
@@ -427,13 +550,12 @@ impl RecommendationProvider for OpenAiCompatibleRecommendationProvider {
     }
 
     async fn rank(&self, request: RankRequest) -> Result<RankResponse, ModelError> {
-        if request.candidates.is_empty()
-            || request.candidates.len() > self.client.config.maximum_batch_items
-        {
+        if request.candidates.is_empty() {
             return Err(ModelError::InvalidOutput(
                 "ranking batch size is invalid".into(),
             ));
         }
+        let request = bound_ranking_request(request, self.client.config.maximum_batch_items);
         let candidates = serde_json::to_string(&request.candidates)
             .map_err(|error| ModelError::InvalidOutput(error.to_string()))?;
         let response = self

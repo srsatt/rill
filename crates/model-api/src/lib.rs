@@ -8,8 +8,8 @@ use thiserror::Error;
 mod http;
 
 pub use http::{
-    HttpProviderConfig, HttpRecommendationProvider, OpenAiCompatibleProvider,
-    OpenAiCompatibleRecommendationProvider,
+    DecisionsProvider, DecisionsResult, HttpProviderConfig, HttpRecommendationProvider,
+    OpenAiCompatibleProvider, OpenAiCompatibleRecommendationProvider,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

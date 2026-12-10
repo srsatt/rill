@@ -77,6 +77,7 @@ pub struct SourceView {
     pub enabled: bool,
     pub editable: bool,
     pub processing_prompt: String,
+    pub summary_enabled: bool,
     pub last_success_at: Option<i64>,
     pub consecutive_failures: u32,
     pub last_error_message: Option<String>,
@@ -163,6 +164,8 @@ pub struct IngestionService {
     collection_parser: Option<Arc<dyn CollectionParserProvider>>,
 }
 
+include!("push.rs");
+include!("collection_views.rs");
 include!("pipeline.rs");
 include!("processing.rs");
 include!("source_admin.rs");

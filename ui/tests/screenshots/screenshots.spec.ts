@@ -8,6 +8,9 @@ const pages = [
   ["history", "/history"],
   ["sources", "/sources"],
   ["reader", "/reader"],
+  ["digests", "/digests"],
+  ["digest-settings", "/settings/digests"],
+  ["reader-digests", "/reader/digests"],
   ["settings", "/settings/readers"],
   ["admin", "/admin"],
 ] as const;

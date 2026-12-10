@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Rill API
   version: 0.1.0-alpha.1
-  description: Browser-oriented JSON API. Unsafe authenticated operations also require an exact same-origin request and X-CSRF-Token.
+  description: Rill JSON API. Browser-session mutations require a trusted Origin and X-CSRF-Token. Supported endpoints also accept personal bearer tokens from Settings → API access.
 servers:
   - url: /api/v1
 components:
@@ -15,6 +15,10 @@ components:
       type: apiKey
       in: header
       name: X-CSRF-Token
+    personalToken:
+      type: http
+      scheme: bearer
+      description: Choose setup access to manage sources, streams, and digest schedules. Read-only tokens can verify the resulting configuration.
   schemas:
     Error:
       type: object
@@ -52,6 +56,36 @@ components:
 security:
   - browserSession: []
 paths:
+  /api-tokens:
+    get:
+      summary: List personal token metadata for the current browser account
+      responses:
+        '200': { description: Token metadata without secrets }
+    post:
+      security: [{ browserSession: [], csrf: [] }]
+      summary: Issue a personal token and show its secret once
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, scope, expiresInDays]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                scope: { type: string, enum: [read, setup] }
+                expiresInDays: { type: integer, minimum: 1, maximum: 365 }
+      responses:
+        '201': { description: Token metadata and one-time bearer secret }
+  /api-tokens/{id}:
+    delete:
+      security: [{ browserSession: [], csrf: [] }]
+      summary: Revoke a personal token owned by the current browser account
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Revoked }
+        '404': { description: No active token with that ID in this account }
   /auth/login:
     post:
       security: []
@@ -83,11 +117,13 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
   /feed:
     get:
+      security: [{ browserSession: [] }, { personalToken: [] }]
       summary: Return the authenticated user's feed
       responses:
         '200': { description: Ranked stories }
   /search:
     get:
+      security: [{ browserSession: [] }, { personalToken: [] }]
       summary: Search visible documents
       parameters:
         - { name: q, in: query, required: true, schema: { type: string } }
@@ -96,33 +132,34 @@ paths:
         '200': { description: Search hits }
   /sources:
     get:
+      security: [{ browserSession: [] }, { personalToken: [] }]
       summary: List visible source instances and health
       responses:
         '200': { description: Sources }
   /sources/rss:
     post:
-      security: [{ browserSession: [], csrf: [] }]
+      security: [{ browserSession: [], csrf: [] }, { personalToken: [] }]
       summary: Create an RSS or Atom source
       responses:
         '201': { description: Source registered }
         '400': { $ref: '#/components/responses/BadRequest' }
   /sources/email:
     post:
-      security: [{ browserSession: [], csrf: [] }]
+      security: [{ browserSession: [], csrf: [] }, { personalToken: [] }]
       summary: Create an IMAP newsletter source with encrypted password
       responses:
         '201': { description: Source registered }
         '400': { $ref: '#/components/responses/BadRequest' }
   /sources/telegram:
     post:
-      security: [{ browserSession: [], csrf: [] }]
+      security: [{ browserSession: [], csrf: [] }, { personalToken: [] }]
       summary: Subscribe to a public Telegram channel by username
       responses:
         '201': { description: Shared channel source and subscription created }
         '400': { $ref: '#/components/responses/BadRequest' }
   /sources/{sourceId}/poll:
     post:
-      security: [{ browserSession: [], csrf: [] }]
+      security: [{ browserSession: [], csrf: [] }, { personalToken: [] }]
       summary: Enqueue an immediate source poll
       parameters:
         - { name: sourceId, in: path, required: true, schema: { type: string } }
@@ -145,16 +182,18 @@ paths:
         '204': { description: Unbound }
   /streams:
     get:
+      security: [{ browserSession: [] }, { personalToken: [] }]
       summary: List streams
       responses:
         '200': { description: Streams }
     post:
-      security: [{ browserSession: [], csrf: [] }]
+      security: [{ browserSession: [], csrf: [] }, { personalToken: [] }]
       summary: Create a deterministic and optionally semantic stream
       responses:
         '201': { description: Stream }
   /streams/{slug}/feed:
     get:
+      security: [{ browserSession: [] }, { personalToken: [] }]
       summary: Rank one stream
       parameters:
         - { name: slug, in: path, required: true, schema: { type: string } }
@@ -286,23 +325,24 @@ paths:
         '204': { description: Password changed; authentication cookies cleared }
   /sources/rss/opml:
     get:
+      security: [{ browserSession: [] }, { personalToken: [] }]
       summary: Export owned RSS subscriptions as OPML
       responses:
         '200': { description: OPML document }
     post:
-      security: [{ browserSession: [], csrf: [] }]
+      security: [{ browserSession: [], csrf: [] }, { personalToken: [] }]
       summary: Import a bounded OPML document
       responses:
         '201': { description: Imported source registrations }
   /sources/{sourceId}:
     delete:
-      security: [{ browserSession: [], csrf: [] }]
+      security: [{ browserSession: [], csrf: [] }, { personalToken: [] }]
       summary: Remove a manageable source and its orphaned credential
       responses:
         '204': { description: Removed }
   /sources/{sourceId}/enabled:
     post:
-      security: [{ browserSession: [], csrf: [] }]
+      security: [{ browserSession: [], csrf: [] }, { personalToken: [] }]
       summary: Enable or disable a source
       responses:
         '204': { description: Updated }
@@ -319,23 +359,24 @@ paths:
         '202': { description: Detection queued }
   /streams/reorder:
     post:
-      security: [{ browserSession: [], csrf: [] }]
+      security: [{ browserSession: [], csrf: [] }, { personalToken: [] }]
       summary: Replace stream order with every owned stream exactly once
       responses:
         '204': { description: Reordered }
   /streams/{slug}:
     post:
-      security: [{ browserSession: [], csrf: [] }]
+      security: [{ browserSession: [], csrf: [] }, { personalToken: [] }]
       summary: Update a stream while preserving its stable slug
       responses:
         '200': { description: Updated stream }
     delete:
-      security: [{ browserSession: [], csrf: [] }]
+      security: [{ browserSession: [], csrf: [] }, { personalToken: [] }]
       summary: Delete a user stream; Home is protected
       responses:
         '204': { description: Deleted }
   /stories/{storyId}:
     get:
+      security: [{ browserSession: [] }, { personalToken: [] }]
       summary: Inspect representative, variants, coverage, and curator paths
       responses:
         '200': { description: Story detail }

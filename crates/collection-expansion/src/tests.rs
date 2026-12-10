@@ -86,6 +86,14 @@ mod tests {
     }
 
     #[test]
+    fn long_prose_article_with_incidental_links_is_not_a_roundup() {
+        let paragraphs = (0..15).map(|index| format!("<p>This paragraph explains a technical problem and its consequences. <a href='https://example.com/reference-{index}'>Reference {index}</a> provides supporting detail for the discussion.</p>")).collect::<String>();
+        let article = item("", Some(&paragraphs));
+        assert!(matches!(detect_collection(&article, None, DetectionMode::Auto, &CollectionPolicy::default()), ItemShape::Single));
+        assert!(matches!(detect_collection(&article, None, DetectionMode::ForceCollection, &CollectionPolicy::default()), ItemShape::Collection { .. }));
+    }
+
+    #[test]
     fn telegram_digest_post_links_expand_but_profiles_do_not() {
         let html = r#"<p>AI digest:
           <a href="https://t.me/channel_one/101">First source</a>

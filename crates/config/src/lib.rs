@@ -247,6 +247,9 @@ pub struct ModelSettings {
     pub summary: Option<HttpModelSettings>,
     pub recommendation: Option<HttpModelSettings>,
     pub collection_parser: Option<HttpModelSettings>,
+    pub decisions: Option<HttpModelSettings>,
+    pub decision_exclude_below: Option<f64>,
+    pub decision_allow_private: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]

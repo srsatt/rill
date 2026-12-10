@@ -92,7 +92,7 @@ async fn api_me(State(state): State<AppState>, headers: HeaderMap) -> Response {
 }
 
 async fn api_feed(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let principal = match browser_principal(&state, &headers).await {
+    let principal = match api_read_principal(&state, &headers).await {
         Ok(principal) => principal,
         Err(error) => return auth_error(error),
     };
@@ -113,7 +113,7 @@ async fn api_search(
     headers: HeaderMap,
     Query(query): Query<SearchQuery>,
 ) -> Response {
-    let principal = match browser_principal(&state, &headers).await {
+    let principal = match api_read_principal(&state, &headers).await {
         Ok(principal) => principal,
         Err(error) => return auth_error(error),
     };

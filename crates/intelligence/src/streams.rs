@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use rill_jobs::{EnqueueOptions, JobKind};
-use rill_model_api::{EmbeddingInput, ModelIdentity};
+use rill_model_api::{EmbeddingInput, ModelIdentity, RankCandidate, RankRequest};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -55,6 +55,8 @@ pub struct UserPreferences {
     pub font_family: String,
     #[serde(default)]
     pub processing_prompt: String,
+    #[serde(default)]
+    pub summary_language: String,
 }
 
 #[derive(Debug, Clone)]
@@ -90,6 +92,8 @@ pub struct RankedStory {
     pub source_ids: Vec<String>,
     pub published_at: Option<i64>,
     pub read: bool,
+    pub favorite: bool,
+    pub feedback: Option<String>,
     pub coverage: u32,
     pub topics: Vec<String>,
     pub score: f32,
@@ -113,6 +117,7 @@ struct Candidate {
     curators: Vec<String>,
     read: bool,
     favorite: bool,
+    feedback: Option<String>,
     vector: Option<Vec<f32>>,
     score: f32,
     explanation: Value,

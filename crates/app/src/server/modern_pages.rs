@@ -51,7 +51,7 @@ async fn health_ready(State(state): State<AppState>) -> StatusCode {
     }
 }
 
-async fn modern_feed(State(state): State<AppState>, headers: HeaderMap) -> Response {
+async fn modern_feed(State(state): State<AppState>, headers: HeaderMap, Query(query): Query<FeedViewQuery>) -> Response {
     let principal = match browser_principal(&state, &headers).await {
         Ok(principal) => principal,
         Err(_) => return Redirect::to("/login").into_response(),
@@ -61,7 +61,7 @@ async fn modern_feed(State(state): State<AppState>, headers: HeaderMap) -> Respo
         &principal.user.id,
         &principal.user.username,
         "all",
-        "modern",
+        if query.unread { "modern-unread" } else { "modern" },
         1,
         MODERN_STORY_LIMIT,
     )
@@ -81,12 +81,14 @@ async fn modern_admin(State(state): State<AppState>, headers: HeaderMap) -> Resp
     if principal.require_admin().is_err() {
         return api_error(StatusCode::FORBIDDEN, "permission denied");
     }
+    let streams = shell_streams(&state, &principal.user.id);
     render_page(
         state,
         "modern-admin",
         RenderMode::Modern,
         AdminPageModel {
             title: "Rill administration".into(),
+            streams,
             username: principal.user.username,
         },
         "",
@@ -99,6 +101,7 @@ async fn modern_stream(
     State(state): State<AppState>,
     Path(slug): Path<String>,
     headers: HeaderMap,
+    Query(query): Query<FeedViewQuery>,
 ) -> Response {
     let principal = match browser_principal(&state, &headers).await {
         Ok(principal) => principal,
@@ -109,7 +112,7 @@ async fn modern_stream(
         &principal.user.id,
         &principal.user.username,
         &slug,
-        "modern",
+        if query.unread { "modern-unread" } else { "modern" },
         1,
         MODERN_STORY_LIMIT,
     )
@@ -130,7 +133,7 @@ async fn modern_story(
         Ok(principal) => principal,
         Err(_) => return Redirect::to("/login").into_response(),
     };
-    render_story_page(state, principal, story_id, false, "").await
+    render_story_page(state, principal, story_id, false, "", false).await
 }
 
 async fn modern_search(
@@ -220,6 +223,7 @@ async fn modern_sources(State(state): State<AppState>, headers: HeaderMap) -> Re
     };
     let page = SourcesPageModel {
         title: "Sources and streams".into(),
+        streams: shell_streams(&state, &principal.user.id),
         username: principal.user.username,
         email_available: state.secrets.is_some(),
         telegram_available: state
@@ -262,14 +266,21 @@ async fn render_library(
     query: Option<String>,
     stories: Vec<RankedStory>,
 ) -> Response {
+    let font_family = match state.intelligence.user_preferences(&principal.user.id) {
+        Ok(preferences) => preferences.font_family,
+        Err(error) => return intelligence_error(error),
+    };
+    let streams = shell_streams(&state, &principal.user.id);
     render_page(
         state,
         "modern-library",
         RenderMode::Modern,
         LibraryPageModel {
             title: title.into(),
+            streams,
             username: principal.user.username,
             kind: kind.into(),
+            font_family,
             query,
             stories: stories.into_iter().map(story_card).collect(),
         },
@@ -277,4 +288,32 @@ async fn render_library(
         true,
     )
     .await
+}
+
+#[derive(Deserialize, Default)]
+struct DigestPageQuery { stream: Option<String> }
+
+async fn modern_digests(State(state): State<AppState>, headers: HeaderMap, Query(query): Query<DigestPageQuery>) -> Response {
+    let principal = match browser_principal(&state, &headers).await {
+        Ok(principal) => principal,
+        Err(_) => return Redirect::to("/login").into_response(),
+    };
+    let streams = match state.intelligence.list_streams(&principal.user.id) {
+        Ok(streams) => streams.into_iter().map(|stream| StreamLink { name: stream.name, slug: stream.slug }).collect(),
+        Err(error) => return intelligence_error(error),
+    };
+    let font_family = match state.intelligence.user_preferences(&principal.user.id) {
+        Ok(preferences) => preferences.font_family,
+        Err(error) => return intelligence_error(error),
+    };
+    render_page(state, "modern-digests", RenderMode::Modern, DigestsPageModel { title: "Digests".into(), font_family, username: principal.user.username, streams, active_stream: query.stream.unwrap_or_else(|| "all".into()) }, "", true).await
+}
+
+async fn modern_digest_settings(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let principal = match browser_principal(&state, &headers).await {
+        Ok(principal) => principal,
+        Err(_) => return Redirect::to("/login").into_response(),
+    };
+    let streams = shell_streams(&state, &principal.user.id);
+    render_page(state, "modern-digests", RenderMode::Modern, DigestsPageModel { title: "Digest settings".into(), font_family: "sans".into(), username: principal.user.username, streams, active_stream: "all".into() }, "", true).await
 }

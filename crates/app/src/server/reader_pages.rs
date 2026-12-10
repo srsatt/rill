@@ -1,5 +1,63 @@
 const READER_STORY_LIMIT: usize = 20;
 
+async fn reader_digests(State(state): State<AppState>, Query(query): Query<ReaderDigestsQuery>, headers: HeaderMap) -> Response {
+    let principal = match reader_or_browser_principal(&state, &headers).await {
+        Ok(principal) => principal,
+        Err(_) => return Redirect::to("/reader/pair").into_response(),
+    };
+    let csrf = cookie(&headers, principal_csrf_cookie(&principal)).unwrap_or_default();
+    let intelligence = state.intelligence.clone();
+    let ingestion = state.ingestion.clone();
+    let user_id = principal.user.id;
+    let unread = query.unread.unwrap_or(false);
+    let active_stream = query.stream.unwrap_or_else(|| "all".into());
+    let data = tokio::task::spawn_blocking(move || {
+        let mut editions = intelligence.list_digest_editions(&user_id).map_err(|e| e.to_string())?;
+        let mut imported = ingestion.list_imported_digests(&user_id).map_err(|e| e.to_string())?;
+        let streams = intelligence.list_streams(&user_id).map_err(|e| e.to_string())?;
+        if active_stream != "all" {
+            editions.retain(|edition| edition.stream_slug == active_stream);
+            let ids: std::collections::HashSet<_> = intelligence.stream_story_ids(&user_id, &active_stream).map_err(|e| e.to_string())?.into_iter().collect();
+            for digest in &mut imported { digest.entries.retain(|entry| entry.story_id.as_ref().is_some_and(|id| ids.contains(id))); }
+            imported.retain(|digest| !digest.entries.is_empty());
+        }
+        if unread { editions.retain(|edition| edition.items.iter().any(|item| !item.read)); imported.retain(|digest| digest.entries.iter().any(|item| !item.read)); }
+        let preferences = intelligence.user_preferences(&user_id).map_err(|e| e.to_string())?;
+        let stream_colors = intelligence.stream_colors(&user_id).map_err(|error| error.to_string())?;
+        let date = |timestamp| DateTime::<Utc>::from_timestamp(timestamp, 0)
+            .map(|date| date.format("%a, %-d %b %Y · %H:%M UTC").to_string());
+        let editions = editions.into_iter().map(|edition| {
+            let mut view = serde_json::to_value(&edition)?;
+            view["dateLabel"] = serde_json::json!(date(edition.window_end));
+            Ok(view)
+        }).collect::<Result<Vec<_>, serde_json::Error>>().map_err(|error| error.to_string())?;
+        let imported = imported.into_iter().map(|digest| {
+            let mut view = serde_json::to_value(&digest)?;
+            view["dateLabel"] = serde_json::json!(digest.published_at.and_then(date));
+            Ok(view)
+        }).collect::<Result<Vec<_>, serde_json::Error>>().map_err(|error| error.to_string())?;
+        Ok::<_, String>(serde_json::json!({"title": "Digests", "fontFamily": preferences.font_family, "editions": editions, "imported": imported, "unread": unread, "streams": streams, "streamColors": stream_colors, "activeStream": active_stream}))
+    }).await;
+    match data {
+        Ok(Ok(page)) => no_store(render_page_with_theme(state, "reader-digests", RenderMode::Reader, page, &csrf, false, reader_dark(&headers)).await),
+        Ok(Err(failure)) => { error!(error = %failure, "reader digests loading failed"); api_error(StatusCode::INTERNAL_SERVER_ERROR, "digests unavailable") }
+        Err(failure) => { error!(error = %failure, "reader digests task failed"); api_error(StatusCode::INTERNAL_SERVER_ERROR, "digests unavailable") }
+    }
+}
+
+async fn reader_digest_read(State(state): State<AppState>, Path((kind, digest_id)): Path<(String, String)>, headers: HeaderMap, Form(form): Form<CsrfForm>) -> Response {
+    let principal = match reader_or_browser_write_principal(&state, &headers, &form.csrf_token).await {
+        Ok(principal) => principal,
+        Err(response) => return response,
+    };
+    let service = state.intelligence.clone();
+    match tokio::task::spawn_blocking(move || service.mark_digest_read(&principal.user.id, &kind, &digest_id)).await {
+        Ok(Ok(())) => Redirect::to("/reader/digests").into_response(),
+        Ok(Err(error)) => intelligence_error(error),
+        Err(_) => api_error(StatusCode::INTERNAL_SERVER_ERROR, "digest could not be marked read"),
+    }
+}
+
 async fn reader_feed(
     State(state): State<AppState>,
     Query(query): Query<ReaderPageQuery>,
@@ -32,7 +90,7 @@ async fn reader_feed(
         &principal.user.id,
         &principal.user.username,
         &slug,
-        "reader",
+        if query.unread.unwrap_or(false) { "reader-unread" } else { "reader" },
         page_number,
         READER_STORY_LIMIT,
     )
@@ -41,7 +99,7 @@ async fn reader_feed(
         Ok(page) => page,
         Err(response) => return response,
     };
-    render_page(state, "reader-feed", RenderMode::Reader, page, &csrf, false).await
+    render_page_with_theme(state, "reader-feed", RenderMode::Reader, page, &csrf, false, reader_dark(&headers)).await
 }
 
 async fn login_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
@@ -138,7 +196,7 @@ async fn reader_stream(
         &principal.user.id,
         &principal.user.username,
         &slug,
-        "reader",
+        if query.unread.unwrap_or(false) { "reader-unread" } else { "reader" },
         page_number,
         READER_STORY_LIMIT,
     )
@@ -160,7 +218,7 @@ async fn reader_stream(
             return auth_error(error);
         }
     }
-    render_page(state, "reader-feed", RenderMode::Reader, page, &csrf, false).await
+    render_page_with_theme(state, "reader-feed", RenderMode::Reader, page, &csrf, false, reader_dark(&headers)).await
 }
 
 async fn reader_story(
@@ -173,7 +231,7 @@ async fn reader_story(
         Err(_) => return Redirect::to("/reader/pair").into_response(),
     };
     let csrf = cookie(&headers, principal_csrf_cookie(&principal)).unwrap_or_default();
-    render_story_page(state, principal, story_id, true, &csrf).await
+    render_story_page(state, principal, story_id, true, &csrf, reader_dark(&headers)).await
 }
 
 async fn render_story_page(
@@ -182,9 +240,10 @@ async fn render_story_page(
     story_id: String,
     reader: bool,
     csrf: &str,
+    dark: bool,
 ) -> Response {
     let intelligence = state.intelligence.clone();
-    let user_id = principal.user.id;
+    let user_id = principal.user.id.clone();
     let username = principal.user.username;
     let detail = tokio::task::spawn_blocking(move || {
         let detail = intelligence.story_detail(&user_id, &story_id)?;
@@ -200,6 +259,7 @@ async fn render_story_page(
             return api_error(StatusCode::INTERNAL_SERVER_ERROR, "story unavailable");
         }
     };
+    let streams = if reader { Vec::new() } else { shell_streams(&state, &principal.user.id) };
     let template = if reader {
         "reader-story"
     } else {
@@ -210,13 +270,14 @@ async fn render_story_page(
     } else {
         RenderMode::Modern
     };
-    render_page(
+    render_page_with_theme(
         state,
         template,
         mode,
-        story_page_model(detail, username, preferences.font_family, reader),
+        story_page_model(detail, username, preferences.font_family, streams, reader),
         csrf,
         !reader,
+        dark,
     )
     .await
 }
@@ -239,7 +300,10 @@ async fn reader_story_read(
     })
     .await;
     match result {
-        Ok(Ok(())) => Redirect::to(&format!("/reader/story/{story_id}")).into_response(),
+        Ok(Ok(())) => {
+            let target = reader_return_path(form.return_to.as_deref());
+            Redirect::to(target.unwrap_or(&format!("/reader/story/{story_id}"))).into_response()
+        },
         Ok(Err(error)) => intelligence_error(error),
         Err(failure) => {
             error!(error = %failure, "reader read-state task failed");
@@ -274,4 +338,27 @@ async fn reader_story_variant(
             api_error(StatusCode::INTERNAL_SERVER_ERROR, "variant unavailable")
         }
     }
+}
+
+
+fn reader_return_path(value: Option<&str>) -> Option<&str> {
+    let value = value?;
+    let (path, query) = value.split_once('?').unwrap_or((value, ""));
+    let is_slug = |slug: &str| !slug.is_empty() && slug.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_');
+    match path {
+        "/reader" => query.is_empty().then_some(value),
+        "/reader/digests" => (query.is_empty() || query.split('&').all(|field| {
+            field == "unread=true" || field.strip_prefix("stream=").is_some_and(is_slug)
+        })).then_some(value),
+        _ => (path.strip_prefix("/reader/stream/").is_some_and(is_slug)
+            && (query.is_empty() || query.split('&').all(|field| {
+                field == "unread=true" || field.strip_prefix("page=").and_then(|page| page.parse::<u32>().ok()).is_some_and(|page| (1..=5).contains(&page))
+            })))
+            .then_some(value),
+    }
+}
+
+
+fn reader_dark(headers: &HeaderMap) -> bool {
+    cookie(headers, "rill_theme").as_deref() == Some("dark")
 }

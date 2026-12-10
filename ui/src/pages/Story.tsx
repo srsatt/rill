@@ -23,6 +23,7 @@ export function Story(props: { page: StoryPageModel; csrfToken?: string }) {
   const hasAlternatives = () => props.page.coverageCount > 1;
   return ModernShell({
       username: props.page.username,
+      streams: props.page.streams,
       activeHref: "/stream/all",
       fontFamily: props.page.fontFamily,
       children: <>
@@ -36,30 +37,28 @@ export function Story(props: { page: StoryPageModel; csrfToken?: string }) {
           data-feedback={props.page.explicitFeedback ?? ""}
         />
         <div class="feedback story-controls" aria-label="Story controls" data-enhancement-fallback>
-          <button type="button" onClick={() => void mutate(`/api/v1/stories/${props.page.storyId}/read-state`, { read: !props.page.read })}>{props.page.read ? <EyeOffIcon /> : <EyeIcon />} Mark {props.page.read ? "unread" : "read"}</button>
-          <button type="button" aria-pressed={props.page.explicitFeedback === "like"} onClick={() => void mutate(`/api/v1/stories/${props.page.storyId}/feedback`, { feedback: "like" })}><ThumbsUpIcon /> Like</button>
-          <button type="button" aria-pressed={props.page.explicitFeedback === "dislike"} onClick={() => void mutate(`/api/v1/stories/${props.page.storyId}/feedback`, { feedback: "dislike" })}><ThumbsDownIcon /> Dislike</button>
-          <button type="button" aria-pressed={props.page.favorite} onClick={() => void mutate(`/api/v1/stories/${props.page.storyId}/feedback`, { feedback: "favorite" })}>{props.page.favorite ? <BookmarkCheckIcon /> : <BookmarkIcon />} {props.page.favorite ? "Favorited" : "Favorite"}</button>
+          <button type="button" aria-label={props.page.read ? "Mark unread" : "Mark read"} title={props.page.read ? "Mark unread" : "Mark read"} onClick={() => void mutate(`/api/v1/stories/${props.page.storyId}/read-state`, { read: !props.page.read })}>{props.page.read ? <EyeOffIcon /> : <EyeIcon />}</button>
+          <button type="button" aria-label="Like" title="Like" aria-pressed={props.page.explicitFeedback === "like"} onClick={() => void mutate(`/api/v1/stories/${props.page.storyId}/feedback`, { feedback: "like" })}><ThumbsUpIcon /></button>
+          <button type="button" aria-label="Dislike" title="Dislike" aria-pressed={props.page.explicitFeedback === "dislike"} onClick={() => void mutate(`/api/v1/stories/${props.page.storyId}/feedback`, { feedback: "dislike" })}><ThumbsDownIcon /></button>
+          <button type="button" aria-label="Favorite" title="Favorite" aria-pressed={props.page.favorite} onClick={() => void mutate(`/api/v1/stories/${props.page.storyId}/feedback`, { feedback: "favorite" })}>{props.page.favorite ? <BookmarkCheckIcon /> : <BookmarkIcon />}</button>
         </div>
       </header>
       <article class="story-document">
-        {card(<>
-          {cardHeader(<>
-            <div class="story-source-line">
-              {representative().canonicalUrl
-                ? <a class="story-source-link" href={representative().canonicalUrl ?? undefined} target="_blank" rel="noopener noreferrer">{badge(representative().publisher ?? "Unknown publisher", "outline")}</a>
-                : badge(representative().publisher ?? "Unknown publisher", "outline")}
-              {representative().author ? <span>By {representative().author}</span> : null}
-              {props.page.coverageCount > 1 ? <span>{props.page.coverageCount} sources</span> : null}
-            </div>
-            <h1>{representative().title}</h1>
-            {hasDistinctSummary(representative()) ? <p class="story-deck">{representative().summary}</p> : null}
-          </>, "story-title-block")}
-          {cardContent(<>
-            <div class="article-body">{representative().bodyText}</div>
-            {StoryLinks({ links: representative().links, canonicalUrl: representative().canonicalUrl })}
-          </>)}
-        </>, "shadow-none")}
+        <header class="story-title-block">
+          <h1>{representative().title}</h1>
+          <div class="story-source-line">
+            {representative().publisher ? representative().canonicalUrl
+              ? <a class="story-source-link" href={representative().canonicalUrl ?? undefined} target="_blank" rel="noopener noreferrer">{representative().publisher}</a>
+              : <span>{representative().publisher}</span> : null}
+            {representative().author ? <span>By {representative().author}</span> : null}
+            {props.page.coverageCount > 1 ? <span>{props.page.coverageCount} sources</span> : null}
+          </div>
+          {hasDistinctSummary(representative()) ? <p class="story-deck">{representative().summary}</p> : null}
+        </header>
+        <div class="article-body">{representative().bodyText}</div>
+        {StoryTopics({ topics: props.page.topics })}
+        {!hasAlternatives() && representative().curators.filter((path) => path.curatorCommentary).map((path) => <p class="curator-path">Via {path.sourceName ?? path.curatorId}{path.parentTitle ? ` in ${path.parentTitle}` : ""}: {path.curatorCommentary}</p>)}
+        {StoryLinks({ links: representative().links, canonicalUrl: representative().canonicalUrl })}
       </article>
 
       {hasAlternatives() ? <section class="coverage-section" aria-labelledby="coverage-heading">
@@ -92,12 +91,14 @@ export function Story(props: { page: StoryPageModel; csrfToken?: string }) {
 function ReaderStory(props: { page: StoryPageModel; csrfToken: string }) {
   return (
     <main class={`reader story reading-font-${props.page.fontFamily === "serif" ? "serif" : "sans"}`}>
-      <p><a href="/reader">← Back to feed</a></p>
+      <nav aria-label="Reader"><a href="/reader">← Feed</a><a href="/reader/digests">Digests</a></nav>
       <article>
         <h1 class="reader-story-title">{props.page.representative.title}</h1>
         <p class="reader-story-meta">{props.page.representative.canonicalUrl ? <a href={props.page.representative.canonicalUrl} target="_blank" rel="noopener noreferrer">{props.page.representative.publisher ?? "Unknown publisher"}</a> : props.page.representative.publisher ?? "Unknown publisher"}{props.page.representative.author ? ` · ${props.page.representative.author}` : ""}</p>
         {hasDistinctSummary(props.page.representative) ? <p class="reader-story-summary">{props.page.representative.summary}</p> : null}
         <div class="article-body">{props.page.representative.bodyText}</div>
+        {StoryTopics({ topics: props.page.topics })}
+        {props.page.coverageCount <= 1 && props.page.representative.curators.filter((path) => path.curatorCommentary).map((path) => <p>Via {path.sourceName ?? path.curatorId}{path.parentTitle ? ` in ${path.parentTitle}` : ""}: {path.curatorCommentary}</p>)}
         {StoryLinks({ links: props.page.representative.links, canonicalUrl: props.page.representative.canonicalUrl })}
       </article>
       {props.page.coverageCount > 1 ? <section aria-labelledby="coverage-heading">
@@ -132,6 +133,10 @@ function ReaderStory(props: { page: StoryPageModel; csrfToken: string }) {
       </section>
     </main>
   );
+}
+
+function StoryTopics(props: { topics: string[] }) {
+  return props.topics?.length ? <div class="article-topics" aria-label="Topics">{props.topics.map((topic) => <a href={`/search?topic=${encodeURIComponent(topic)}`}>{topic}</a>)}</div> : null;
 }
 
 function hasDistinctSummary(story: StoryVariantModel): boolean {

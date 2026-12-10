@@ -138,7 +138,7 @@ function sourceCard(source: SourceView): HTMLElement {
 }
 
 function modelSettingCard(setting: ModelSettingView, reload: () => Promise<void>): HTMLElement {
-  const title = setting.slot === "ranking" ? "Ranking model" : setting.slot === "embedding" ? "Embedding model" : "Text parsing model";
+  const title = setting.slot === "ranking" ? "Ranking model" : setting.slot === "embedding" ? "Embedding model" : "Summary and text parsing model";
   const card = node("article");
   card.className = "admin-card model-setting-card";
   const heading = node("h3", title);
@@ -263,7 +263,7 @@ function modelSettingCard(setting: ModelSettingView, reload: () => Promise<void>
 }
 
 function modelSettings(models: ModelSettingView[], reload: () => Promise<void>): HTMLElement[] {
-  const labels = { ranking: "Ranking", embedding: "Embedding", text_parse: "Text parsing" } as const;
+  const labels = { ranking: "Ranking", embedding: "Embedding", text_parse: "Summary & parsing" } as const;
   const tabs = node("div"); tabs.className = "settings-tabs model-tabs"; tabs.setAttribute("role", "tablist"); tabs.setAttribute("aria-label", "Model task");
   const panels: HTMLElement[] = [];
   const buttons: HTMLButtonElement[] = [];

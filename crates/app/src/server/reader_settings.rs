@@ -102,7 +102,7 @@ async fn reader_story_feedback(
     })
     .await
     {
-        Ok(Ok(_)) => Redirect::to("/reader").into_response(),
+        Ok(Ok(_)) => Redirect::to(reader_return_path(form.return_to.as_deref()).unwrap_or("/reader")).into_response(),
         Ok(Err(error)) => intelligence_error(error),
         Err(failure) => {
             error!(error = %failure, "reader feedback task failed");
@@ -348,16 +348,22 @@ async fn render_reader_settings(
     };
     let (new_pairing_code, pairing_expires_at) =
         pairing.map_or((None, None), |(code, expires)| (Some(code), Some(expires)));
+    let email_available = state.secrets.is_some();
+    let telegram_available = state.telegram.bot_view().is_ok_and(|view| view.active);
+    let streams = shell_streams(&state, &principal.user.id);
     render_page(
         state,
         "modern-reader-settings",
         RenderMode::Modern,
         ReaderSettingsPageModel {
             title: "Account settings".to_owned(),
+            streams,
             username: principal.user.username,
             devices,
             new_pairing_code,
             pairing_expires_at,
+            email_available,
+            telegram_available,
         },
         csrf,
         true,

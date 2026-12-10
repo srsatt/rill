@@ -9,6 +9,7 @@ export function currentTheme(): Theme {
 export function setTheme(theme: Theme): void {
   document.documentElement.classList.toggle("dark", theme === "dark");
   document.documentElement.style.colorScheme = theme;
+  document.cookie = `rill_theme=${theme}; Path=/; Max-Age=31536000; SameSite=Lax`;
   try {
     localStorage.setItem(storageKey, theme);
   } catch {

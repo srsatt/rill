@@ -1,4 +1,5 @@
 mod clustering;
+mod digests;
 mod preference;
 mod stories;
 mod streams;
@@ -8,15 +9,17 @@ use std::{sync::Arc, time::SystemTime};
 use rill_db::{DbError, DbPool};
 use rill_jobs::{EnqueueOptions, JobKind, JobQueue, QueueError};
 use rill_model_api::{
-    EmbeddingInput, EmbeddingProvider, ModelError, RecommendationProvider, SummaryProvider,
-    SummaryRequest,
+    DecisionsProvider, DecisionsResult, EmbeddingInput, EmbeddingProvider, ModelError,
+    RecommendationProvider, SummaryProvider, SummaryRequest,
 };
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use thiserror::Error;
 use tracing::warn;
 use uuid::Uuid;
 
+pub use digests::{DigestEditionView, DigestJobPayload, DigestScheduleView};
 pub use preference::PreferenceRefitPayload;
 pub use stories::{CuratorPathView, StoryDetailView, StoryLinkView, StoryVariantView};
 pub use streams::{
@@ -89,10 +92,21 @@ pub struct IntelligenceService {
     jobs: JobQueue,
     pub(crate) embedding: Arc<dyn EmbeddingProvider>,
     summary: Arc<dyn SummaryProvider>,
+    recommendation: Option<Arc<dyn RecommendationProvider>>,
+    ranking_cache: Arc<std::sync::Mutex<RankingCache>>,
+    decisions: Option<Arc<DecisionsProvider>>,
+    decision_exclude_below: Option<f64>,
+    decision_allow_private: bool,
     pub(crate) cluster_window_seconds: i64,
     pub(crate) cluster_threshold: f32,
     preference_refit_batch_size: usize,
     preference_fit_window: usize,
+}
+
+#[derive(Default)]
+struct RankingCache {
+    entries: std::collections::HashMap<String, (std::time::Instant, Vec<String>)>,
+    pending: std::collections::HashSet<String>,
 }
 
 include!("service.rs");

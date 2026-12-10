@@ -94,7 +94,9 @@ pub fn detect_collection_with_diagnostics(
     mode: DetectionMode,
     policy: &CollectionPolicy,
 ) -> CollectionDetection {
-    if mode == DetectionMode::ForceSingle {
+    if mode == DetectionMode::ForceSingle
+        || (mode == DetectionMode::Auto && looks_like_prose_article(item))
+    {
         return CollectionDetection {
             shape: ItemShape::Single,
             ignored_links: collect_ignored_links(item, base_url, policy, &BTreeSet::new()),
@@ -161,6 +163,23 @@ pub fn detect_collection_with_diagnostics(
         ignored_links: collect_ignored_links(item, base_url, policy, &selected),
         mode: mode.as_str().to_owned(),
     }
+}
+
+pub fn looks_like_prose_article(item: &RawSourceItem) -> bool {
+    let Some(html) = item.body_html.as_deref() else {
+        return false;
+    };
+    let document = Html::parse_fragment(html);
+    let paragraphs = document
+        .select(&Selector::parse("p").expect("static selector"))
+        .count();
+    let link_selector = Selector::parse("a[href]").expect("static selector");
+    let linked_list_items = document
+        .select(&Selector::parse("li").expect("static selector"))
+        .filter(|item| item.select(&link_selector).next().is_some())
+        .count();
+    // shortcut: long mixed newsletters can look like articles; use a labeled corpus to refine this heuristic.
+    paragraphs >= 10 && paragraphs > linked_list_items
 }
 
 include!("provider_request.rs");

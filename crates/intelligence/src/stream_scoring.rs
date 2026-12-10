@@ -360,6 +360,7 @@ mod scoring_tests {
             curators: Vec::new(),
             read: false,
             favorite: false,
+            feedback: None,
             vector: None,
             score: 1.0,
             explanation: serde_json::json!({}),

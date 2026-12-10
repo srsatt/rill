@@ -108,6 +108,7 @@ impl IngestionService {
                 kind,
                 &json!({ "documentId": document_id }),
                 EnqueueOptions {
+                    priority: if kind == JobKind::GenerateEmbedding { 1 } else { 0 },
                     idempotency_key: Some(format!("{}:{document_id}:{checksum}", kind.as_str())),
                     ..Default::default()
                 },

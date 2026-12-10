@@ -23,6 +23,7 @@ fn principal_csrf_cookie(principal: &Principal) -> &'static str {
     match principal.kind {
         SessionKind::Browser => browser_csrf_cookie(),
         SessionKind::Reader => reader_csrf_cookie(),
+        SessionKind::ApiToken => "",
     }
 }
 
@@ -34,12 +35,14 @@ async fn principal_from_cookie(
     let name = match kind {
         SessionKind::Browser => browser_session_cookie(state.secure_cookies),
         SessionKind::Reader => reader_session_cookie(state.secure_cookies),
+        SessionKind::ApiToken => return Err(AuthError::InvalidSession),
     };
     let token = cookie(headers, name).ok_or(AuthError::InvalidSession)?;
     let auth = state.auth.clone();
     tokio::task::spawn_blocking(move || match kind {
         SessionKind::Browser => auth.browser_principal(&token),
         SessionKind::Reader => auth.reader_principal(&token),
+        SessionKind::ApiToken => Err(AuthError::InvalidSession),
     })
     .await
     .map_err(|_| AuthError::InvalidSession)?

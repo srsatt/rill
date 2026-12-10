@@ -80,6 +80,13 @@ impl IngestionJobHandler {
 impl IngestionJobHandler {
     async fn handle_job(&self, job: &Job) -> Result<(), JobFailure> {
         match job.kind {
+            JobKind::GenerateDigest => {
+                let payload: rill_intelligence::DigestJobPayload = decode(job)?;
+                self.intelligence
+                    .generate_digest(&payload)
+                    .await
+                    .map_err(failure)
+            }
             JobKind::PollSource | JobKind::ParseEmail => {
                 let payload: PollSourcePayload = decode(job)?;
                 if !self

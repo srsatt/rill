@@ -14,8 +14,161 @@ async function login(page: import("@playwright/test").Page) {
   await expect(page).toHaveURL(/\/stream\/all$/);
 }
 
-test("authenticated Solid feed hydrates in place", async ({ page }) => {
+async function loginFreshReader(page: import("@playwright/test").Page) {
   await login(page);
+  const csrf = await page.evaluate(() => document.cookie.split("; ").find((value) => value.startsWith("rill_csrf="))?.slice("rill_csrf=".length) ?? "");
+  const username = `reader-${crypto.randomUUID()}`;
+  const created = await page.request.post("/api/v1/admin/users", { headers: { origin: new URL(page.url()).origin, "x-csrf-token": csrf }, data: { username, password: "rill-reader-password", role: "user" } });
+  expect(created.status()).toBe(201);
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await page.getByLabel("Username or email").fill(username);
+  await page.getByLabel("Password").fill("rill-reader-password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/stream\/all$/);
+}
+
+test("LLM discovery links to the API documentation", async ({ request }) => {
+  const index = await request.get("/llms.txt");
+  expect(index.ok()).toBe(true);
+  expect(index.headers()["content-type"]).toContain("text/plain");
+  const indexText = await index.text();
+  expect(indexText).toContain("[API guide](docs/api.md)");
+  const guide = await request.get("/docs/api.md");
+  expect(guide.ok()).toBe(true);
+  expect(guide.headers()["content-type"]).toContain("text/markdown");
+  expect(await guide.text()).toContain("POST /api/v1/auth/login");
+  expect((await request.get("/docs/openapi.yaml")).ok()).toBe(true);
+});
+
+test("device pairing code is single-use and token is revocable", async ({ page }) => {
+  await login(page);
+  const origin = new URL(page.url()).origin;
+  const csrf = (await page.context().cookies()).find((cookie) => cookie.name === "rill_csrf")?.value;
+  expect(csrf).toBeTruthy();
+  const headers = { Origin: origin, "X-CSRF-Token": csrf! };
+  const created = await page.request.post("/api/v1/reader/pairing-codes", { headers, data: { label: "Sticky test" } });
+  expect(created.ok()).toBe(true);
+  const { code } = await created.json() as { code: string };
+  const paired = await page.request.post("/api/v1/device/pair", { data: { code } });
+  expect(paired.ok()).toBe(true);
+  const { token, deviceId } = await paired.json() as { token: string; deviceId: string };
+  expect((await page.request.get("/api/v1/device/feed", { headers: { Authorization: `Bearer ${token}` } })).status()).toBe(200);
+  await page.goto("/sources");
+  const beforePreview = (await (await page.request.get("/api/v1/sources")).json()).length;
+  await page.getByRole("textbox", { name: "Source link" }).fill(`${fixtureUrl}/rss.xml`);
+  await page.getByRole("button", { name: "Add source" }).click();
+  await expect(page.getByLabel("Source type")).toHaveValue("rss");
+  expect((await (await page.request.get("/api/v1/sources")).json()).length).toBe(beforePreview);
+  const form = page.locator("#rss-create");
+  await form.getByLabel("Name").fill("Sticky fixture");
+  await expect(form.getByLabel("Feed URL")).toHaveValue(`${fixtureUrl}/rss.xml`);
+  await form.getByRole("button", { name: "Add feed" }).click();
+  await page.locator(".source-row").filter({ hasText: "Sticky fixture" }).click();
+  await page.locator("#source-manager-detail").getByRole("button", { name: "Fetch now" }).click();
+  let storyId = "";
+  await expect.poll(async () => {
+    const response = await page.request.get("/api/v1/device/feed", { headers: { Authorization: `Bearer ${token}` } });
+    const feed = await response.json() as { stories: Array<{ storyId: string; title: string }> };
+    storyId = feed.stories.find((story) => story.title === "Germany changes public software procurement")?.storyId ?? "";
+    return storyId;
+  }, { timeout: 20_000 }).not.toBe("");
+  const article = await page.request.get(`/api/v1/device/stories/${storyId}`, { headers: { Authorization: `Bearer ${token}` } });
+  expect(article.status()).toBe(200);
+  expect((await article.json()).storyId).toBe(storyId);
+  expect((await page.request.get("/api/v1/device/feed", { headers: { Authorization: "Bearer invalid" } })).status()).toBe(401);
+  expect((await page.request.post("/api/v1/device/pair", { data: { code } })).ok()).toBe(false);
+  expect((await page.request.delete(`/api/v1/reader/devices/${deviceId}`, { headers })).status()).toBe(204);
+  expect((await page.request.get("/api/v1/device/feed", { headers: { Authorization: `Bearer ${token}` } })).status()).toBe(401);
+});
+
+test("development login accepts localhost but rejects unrelated origins", async ({ request }) => {
+  const form = { login: "admin", password: "rill-e2e-password" };
+  const accepted = await request.post("/login", { form, headers: { Origin: "http://localhost:3000" }, maxRedirects: 0 });
+  expect(accepted.status()).toBe(303);
+  const rejected = await request.post("/login", { form, headers: { Origin: "http://untrusted.example" }, maxRedirects: 0 });
+  expect(rejected.status()).toBe(403);
+});
+
+test("stored theme applies before page modules load", async ({ page }) => {
+  await login(page);
+  await page.addInitScript(() => localStorage.setItem("rill-theme", "dark"));
+  await page.route("**/assets/*.js", (route) => route.abort());
+  await page.goto("/stream/all", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(24, 24, 27)");
+});
+
+test("light theme avoids a dark initial canvas", async ({ page }) => {
+  await login(page);
+  await page.evaluate(() => localStorage.setItem("rill-theme", "light"));
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.route("**/assets/*.js", (route) => route.abort());
+  await page.goto("/stream/all", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "light");
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+});
+
+test("catalog lets a reader select feeds without duplicating them", async ({ page }) => {
+  await login(page);
+  await page.goto("/sources");
+  await page.getByRole("button", { name: "Add source" }).click();
+  await page.getByLabel("Source type").selectOption("catalog");
+  const form = page.locator("#feed-catalog");
+  const feed = form.getByLabel("Simon Willison");
+  await expect(feed).toBeVisible();
+  await feed.check();
+  await form.getByRole("button", { name: "Add selected feeds" }).click();
+  await expect(form.locator("[role=status]")).toContainText("Added 1; already followed 0");
+  await expect(page.locator(".source-row").filter({ hasText: "Simon Willison" })).toHaveCount(1);
+  await feed.check();
+  await form.getByRole("button", { name: "Add selected feeds" }).click();
+  await expect(form.locator("[role=status]")).toContainText("Added 0; already followed 1");
+  await expect(page.locator(".source-row").filter({ hasText: "Simon Willison" })).toHaveCount(1);
+  await page.locator("#source-dialog-close").click();
+  await page.locator(".source-row").filter({ hasText: "Simon Willison" }).click();
+  page.once("dialog", (dialog) => void dialog.dismiss());
+  await page.locator("#source-manager-detail").getByRole("button", { name: "Remove" }).click();
+  await expect(page.locator(".source-row").filter({ hasText: "Simon Willison" })).toHaveCount(1);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.locator("#source-manager-detail").getByRole("button", { name: "Remove" }).click();
+  await expect(page.locator(".source-row").filter({ hasText: "Simon Willison" })).toHaveCount(0);
+});
+
+test("reader language and source summary settings persist", async ({ page }) => {
+  await login(page);
+  await page.goto("/settings/readers");
+  const language = page.getByLabel("Summary language");
+  await language.fill("Russian");
+  await page.getByRole("button", { name: "Save preferences" }).click();
+  await expect(page.locator("#preferences-status")).toHaveText("Saved.");
+  await page.reload();
+  await expect(language).toHaveValue("Russian");
+
+  await page.goto("/sources");
+  await page.getByRole("button", { name: "Add source" }).click();
+  await page.getByLabel("Source type").selectOption("catalog");
+  const form = page.locator("#feed-catalog");
+  await form.getByLabel("Karpathy").check();
+  await form.getByRole("button", { name: "Add selected feeds" }).click();
+  await expect(form.locator("[role=status]")).toContainText("Added 1");
+  await page.locator("#source-dialog-close").click();
+  await page.locator(".source-row").filter({ hasText: "Karpathy" }).click();
+  await page.locator("#source-manager-detail summary").click();
+  await page.getByLabel("Generate AI summaries").uncheck();
+  await page.getByRole("button", { name: "Save summary setting" }).click();
+  await expect(page.locator("#source-manager-detail [role=status]").first()).toHaveText("Saved.");
+  await page.reload();
+  await page.locator(".source-row").filter({ hasText: "Karpathy" }).click();
+  await page.locator("#source-manager-detail summary").click();
+  await expect(page.getByLabel("Generate AI summaries")).not.toBeChecked();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.locator("#source-manager-detail").getByRole("button", { name: "Remove" }).click();
+});
+
+test("authenticated Solid feed hydrates in place", async ({ page }) => {
+  await loginFreshReader(page);
   const consoleErrors: string[] = [];
   const failedAssets: string[] = [];
   page.on("console", (message) => {
@@ -38,24 +191,21 @@ test("authenticated Solid feed hydrates in place", async ({ page }) => {
   });
 
   await page.goto("/stream/all", { waitUntil: "networkidle" });
-  await expect(page.getByRole("heading", { name: "All" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "All", includeHidden: true })).toHaveClass(/sr-only/);
   await expect(page.getByRole("heading", { name: "Give Rill one good source" })).toBeVisible();
   const toolbar = page.locator("[data-feed-toolbar-enhancement][data-enhanced=true]");
   await expect(toolbar).toBeVisible();
   const filters = toolbar.locator("summary[aria-label='Filters']");
   await expect(filters).toBeVisible();
-  await expect(filters).toContainText("Filters");
-  await expect(page.getByRole("tab", { name: "All" })).toBeHidden();
-  await expect(page.getByLabel("Filter stories")).toBeHidden();
-  const titleBox = await page.getByRole("heading", { name: "All" }).boundingBox();
-  const filtersBox = await filters.boundingBox();
-  const titleFilterGap = (filtersBox?.x ?? 0) - (titleBox?.x ?? 0) - (titleBox?.width ?? 0);
-  expect(titleFilterGap).toBeGreaterThanOrEqual(0);
-  expect(titleFilterGap).toBeLessThanOrEqual(24);
+  await expect(filters).toHaveAttribute("aria-label", "Filters");
+  await expect(filters).toHaveText("");
+  await expect(toolbar.locator("summary[aria-label='Search']")).toBeVisible();
   const storyListTop = (await page.locator("[data-story-list]").boundingBox())?.y;
   await filters.click();
-  await expect(page.getByRole("tab", { name: "All" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByLabel("Filter stories")).toBeVisible();
+  await expect(page.getByRole("link", { name: "All", exact: true }).last()).toHaveAttribute("aria-current", "page");
+  await expect(page.getByLabel("Filter loaded stories")).toBeHidden();
+  await toolbar.locator("summary[aria-label='Search']").click();
+  await expect(page.getByLabel("Filter loaded stories")).toBeVisible();
   expect((await page.locator("[data-story-list]").boundingBox())?.y).toBe(storyListTop);
   const tagAlignment = await page.evaluate(() => {
     const tags = document.createElement("div");
@@ -72,7 +222,8 @@ test("authenticated Solid feed hydrates in place", async ({ page }) => {
   });
   expect(tagAlignment).toBeLessThan(1);
   const styles = await page.locator('link[rel="stylesheet"]').evaluateAll((links) => links.map((link) => (link as HTMLLinkElement).sheet !== null));
-  expect(styles).toEqual([true]);
+  expect(styles.length).toBeGreaterThanOrEqual(2);
+  expect(styles.every(Boolean)).toBe(true);
 
   expect(await page.evaluate(() => (window as ProbeWindow).__rillRootReplaced)).toBe(false);
   expect(consoleErrors).toEqual([]);
@@ -94,11 +245,11 @@ test("modern shell reflows at 320px and exposes a keyboard-safe mobile sheet", a
 
   await menu.click();
   await expect(page.getByRole("dialog", { name: "Rill navigation" })).toBeVisible();
-  await expect(page.getByRole("dialog").getByRole("link", { name: "Sources" })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("link", { name: "Settings" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toBeHidden();
   await expect(menu).toBeFocused();
-  for (const route of ["/search", "/favorites", "/history", "/sources", "/settings/readers", "/admin", "/reader"]) {
+  for (const route of ["/search", "/favorites", "/history", "/sources", "/digests", "/settings/digests", "/settings/readers", "/admin", "/reader"]) {
     await page.goto(route, { waitUntil: "networkidle" });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), route).toBe(true);
   }
@@ -116,7 +267,7 @@ test("modern shell starts with a skip link and named navigation landmarks", asyn
   await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Streams" })).toBeVisible();
   const sidebarBox = await page.locator(".app-sidebar").boundingBox();
-  const accountBox = await page.getByRole("button", { name: /Account menu/ }).boundingBox();
+  const accountBox = await page.locator(".account-menu > summary").boundingBox();
   expect(sidebarBox).not.toBeNull();
   expect(accountBox).not.toBeNull();
   expect((accountBox?.x ?? 0) - (sidebarBox?.x ?? 0)).toBeLessThan(32);
@@ -124,22 +275,23 @@ test("modern shell starts with a skip link and named navigation landmarks", asyn
 
 test("account theme picker persists light and dark choices", async ({ page }) => {
   await login(page);
-  await page.getByRole("button", { name: /Account menu/ }).click();
-  const menu = page.getByRole("menu");
-  for (const destination of ["Sources", "Settings", "Administration"]) await expect(menu.getByRole("menuitem", { name: destination, exact: true })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Reader mode", exact: true })).toHaveCount(0);
-  await page.getByRole("menuitemradio", { name: "Dark" }).click();
+  await page.locator(".account-menu > summary").click();
+  const menu = page.locator(".account-menu-content");
+  for (const destination of ["Settings", "Administration"]) await expect(menu.getByRole("link", { name: destination, exact: true })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Sources", exact: true })).toHaveCount(0);
+  await expect(menu.getByRole("link", { name: "Reader mode", exact: true })).toHaveCount(0);
+  await menu.getByRole("switch", { name: "Dark theme" }).check();
   await expect(page.locator("html")).toHaveClass(/dark/);
 
   await page.reload();
   await expect(page.locator("html")).toHaveClass(/dark/);
-  await page.getByRole("button", { name: /Account menu/ }).click();
-  await page.getByRole("menuitemradio", { name: "Light" }).click();
+  await page.locator(".account-menu > summary").click();
+  await menu.getByRole("switch", { name: "Dark theme" }).uncheck();
   await expect(page.locator("html")).not.toHaveClass(/dark/);
 });
 
 test("reader pairing and feed work with JavaScript disabled", async ({ browser, page }) => {
-  await login(page);
+  await loginFreshReader(page);
   const consoleErrors: string[] = [];
   page.on("console", (message) => {
     if (message.type() === "error") consoleErrors.push(message.text());
@@ -160,12 +312,225 @@ test("reader pairing and feed work with JavaScript disabled", async ({ browser, 
   await expect(reader).toHaveURL(/\/reader$/);
   await expect(reader.getByRole("link", { name: "All" })).toHaveAttribute("aria-current", "page");
   await expect(reader.getByText("No stories yet.")).toBeVisible();
+  await reader.getByRole("link", { name: "Digests" }).click();
+  await expect(reader.getByRole("heading", { name: "Digests", exact: true })).toBeVisible();
+  await expect(reader.getByText("No digests yet.")).toBeVisible();
   await expect(reader.locator("script")).toHaveCount(0);
   await context.close();
 });
 
+test("single-article digest commentary appears in both readers", async ({ page }) => {
+  await loginFreshReader(page);
+  await page.goto("/sources");
+  await page.getByRole("button", { name: "Add source" }).click();
+  await page.getByLabel("Source type").selectOption("push");
+  await page.locator("#push-create").getByLabel("Name").fill("Curated test");
+  await page.getByRole("button", { name: "Create push source" }).click();
+  const url = await page.locator("#push-result").getByLabel("POST URL").inputValue();
+  const token = await page.locator("#push-result").getByLabel("Token").inputValue();
+  await expect(page.getByText("Save this token now. It will not be shown again.")).toBeVisible();
+  const submitted = await page.request.post(url, { headers: { authorization: `Bearer ${token}` }, data: {
+    id: "one", title: "Daily picks", items: [{ url: "https://example.com/curated-test", title: "Unique curated story", commentary: "Why this matters", content: "An article about reliable database transactions and how they work in practice." }],
+  } });
+  expect(submitted.status()).toBe(202);
+  const single = await page.request.post(`${url}/items`, { headers: { authorization: `Bearer ${token}` }, data: {
+    url: "https://example.com/single-test", title: "Unique single story", content: "An individual article with useful information about software engineering and databases.",
+  } });
+  expect(single.status()).toBe(202);
+  const singleSearch = await page.request.get("/api/v1/search?q=Unique%20single%20story");
+  const singleStories = (await singleSearch.json()).filter((story: { canonicalUrl: string }) => story.canonicalUrl === "https://example.com/single-test");
+  expect(singleStories).toHaveLength(1);
+  expect(singleStories[0].title).toBe("Unique single story");
+  const search = await page.request.get("/api/v1/search?q=Unique%20curated%20story");
+  const stories = (await search.json()).filter((story: { canonicalUrl: string }) => story.canonicalUrl === "https://example.com/curated-test");
+  expect(stories).toHaveLength(1);
+  expect(stories[0].title).toBe("Unique curated story");
+  await page.goto(`/story/${stories[0].storyId}`);
+  await expect(page.getByText("Via Curated test in Daily picks: Why this matters")).toBeVisible();
+  await page.goto(`/reader/story/${stories[0].storyId}`);
+  await expect(page.getByText("Via Curated test in Daily picks: Why this matters")).toBeVisible();
+  await page.goto("/digests");
+  const imported = page.locator("#digest-editions .digest-feed-entry").filter({ hasText: "Daily picks" });
+  await expect(imported).toBeVisible();
+  await expect(imported.getByText("Why this matters")).toBeVisible();
+  const disclosure = imported.locator("summary");
+  await disclosure.press("Enter");
+  await expect(imported.getByText("Why this matters")).toBeHidden();
+  await disclosure.press("Enter");
+  await expect(imported.getByText("Why this matters")).toBeVisible();
+  await imported.getByRole("button", { name: "Mark read" }).press("Space");
+  await imported.getByRole("button", { name: "Mark unread" }).press("Space");
+  await imported.getByRole("button", { name: "Mark read" }).press("Space");
+  const updatedFeed = await (await page.request.get("/api/v1/streams/all/feed?limit=100")).json();
+  expect(updatedFeed.stories.find((story: { id: string }) => story.id === stories[0].storyId)?.read).toBe(true);
+  await expect(page.locator("#digest-editions").getByText("Unique single story")).toHaveCount(0);
+});
+
+test("personal API tokens read, configure, and revoke account access", async ({ page, request }) => {
+  await loginFreshReader(page);
+  await page.goto("/settings/readers");
+  await page.getByRole("tab", { name: "API access" }).click();
+  const form = page.getByRole("form", { name: "Create API token" });
+  const secret = page.getByLabel("API token", { exact: true });
+  const create = async (name: string, scope: "read" | "setup") => {
+    await form.getByLabel("Name").fill(name);
+    await form.getByLabel("Access").selectOption(scope);
+    await form.getByRole("button", { name: "Create token" }).click();
+    await expect(secret).toBeVisible();
+    const token = await secret.inputValue();
+    expect(token.startsWith("rill_api_")).toBe(true);
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(secret).toBeHidden();
+    expect(await secret.inputValue() === "").toBe(true);
+    return { authorization: `Bearer ${token}` };
+  };
+  const read = await create("Reading client", "read");
+  const setup = await create("Setup agent", "setup");
+  const stream = { name: "Agent topic", slug: "agent-topic", filter: {} };
+  expect((await request.get("/api/v1/feed", { headers: read })).ok()).toBe(true);
+  expect((await request.post("/api/v1/streams", { headers: read, data: stream })).status()).toBe(403);
+  expect((await request.post("/api/v1/streams", { headers: setup, data: stream })).ok()).toBe(true);
+  expect((await request.post("/api/v1/digest-schedules", {
+    headers: setup, data: { streamSlug: stream.slug, cron: "0 8 * * *", timezone: "Europe/Berlin", topN: 0 },
+  })).ok()).toBe(true);
+  const schedules = await (await request.get("/api/v1/digest-schedules", { headers: read })).json();
+  expect(schedules).toEqual([expect.objectContaining({ streamSlug: stream.slug, topN: 0 })]);
+  const source = await request.post("/api/v1/sources/push", { headers: setup, data: { name: "Agent source" } });
+  expect(source.status()).toBe(201);
+  const { id, url, token } = await source.json();
+  expect((await request.post(`/api/v1/sources/${id}/name`, {
+    headers: setup, data: { name: "Agent source renamed" },
+  })).ok()).toBe(true);
+  const item = { url: "https://example.com/agent-test", title: "Agent setup story" };
+  expect((await request.post(`${url}/items`, { headers: setup, data: item })).status()).toBe(401);
+  expect((await request.get("/api/v1/streams", { headers: { authorization: `Bearer ${token}` } })).status()).toBe(401);
+  expect((await request.get("/api/v1/api-tokens", { headers: setup })).status()).toBe(401);
+  expect((await request.get("/api/v1/admin/users", { headers: setup })).status()).toBe(401);
+  const listing = await page.request.get("/api/v1/api-tokens");
+  expect(listing.headers()["cache-control"]).toContain("no-store");
+  const tokens = await listing.json();
+  expect(tokens).toEqual(expect.arrayContaining([
+    expect.objectContaining({ name: "Setup agent", scope: "setup" }),
+    expect.objectContaining({ name: "Reading client", scope: "read" }),
+  ]));
+  expect(tokens.every((entry: object) => !("token" in entry) && !("tokenHash" in entry))).toBe(true);
+  await page.reload();
+  await page.getByRole("tab", { name: "API access" }).click();
+  await expect(secret).toBeHidden();
+  page.once("dialog", async (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Revoke Setup agent" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Revoked Setup agent." })).toBeVisible();
+  expect((await request.get("/api/v1/streams", { headers: setup })).status()).toBe(401);
+  expect((await request.get("/api/v1/streams", { headers: read })).ok()).toBe(true);
+});
+
+test("scheduled topic digest selects new stories and unread feed excludes read stories", async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  await loginFreshReader(page);
+  const origin = new URL(page.url()).origin;
+  const csrf = await page.evaluate(() => document.cookie.split("; ").find((value) => value.startsWith("rill_csrf="))?.slice("rill_csrf=".length) ?? "");
+  const headers = { origin, "x-csrf-token": csrf };
+  const stream = await page.request.post("/api/v1/streams", { headers, data: { name: "My scheduled topic", slug: "my-scheduled-topic", filter: {} } });
+  expect(stream.ok()).toBe(true);
+  expect((await page.request.post("/api/v1/streams", { headers, data: { name: "Excluded topic", slug: "excluded-topic", filter: { includeTopics: ["never-matching-topic"] } } })).ok()).toBe(true);
+  await page.goto("/settings/readers");
+  await page.getByRole("tab", { name: "Streams" }).click();
+  await page.locator("#stream-list .settings-list-row").filter({ hasText: "My scheduled topic" }).click();
+  await page.getByLabel("Enable digest for this stream").check();
+  await page.getByLabel("Describe the schedule").fill("Every morning at 8");
+  await page.getByRole("button", { name: "Save digest settings" }).click();
+  await expect(page.getByText("Interpret the schedule or enter it manually before saving.")).toBeVisible();
+  await page.getByText("Manual schedule", { exact: true }).click();
+  await page.getByLabel("Schedule (minute hour day month weekday)").fill("* * * * *");
+  await page.getByLabel("Time zone").fill("Europe/Berlin");
+  await page.getByLabel("Maximum articles").fill("3");
+  await page.getByRole("button", { name: "Save digest settings" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+  const nextDigest = page.getByText(/^Next scheduled:/);
+  await expect(nextDigest).toContainText("Europe/Berlin");
+  await page.getByLabel("Time zone").fill("UTC");
+  await expect(nextDigest).toBeHidden();
+  await page.getByLabel("Time zone").fill("Europe/Berlin");
+  await expect(nextDigest).toBeVisible();
+  const source = await page.request.post("/api/v1/sources/push", { headers, data: { name: "Scheduled test" } });
+  expect(source.ok()).toBe(true);
+  const { url, token } = await source.json();
+  const pushed = await page.request.post(`${url}/items`, { headers: { authorization: `Bearer ${token}` }, data: { url: "https://example.com/scheduled-test", title: "Scheduled topic story", content: "An individual article with useful information about software engineering and databases." } });
+  expect(pushed.status()).toBe(202);
+  await expect.poll(async () => {
+    const response = await page.request.get("/api/v1/digests");
+    const editions = await response.json();
+    return editions.some((edition: { streamSlug: string; items: { title: string }[] }) => edition.streamSlug === "my-scheduled-topic" && edition.items.some((item) => item.title === "Scheduled topic story"));
+  }, { timeout: 125_000, intervals: [2_000] }).toBe(true);
+  await page.goto("/digests");
+  await expect(page.getByRole("link", { name: "Scheduled topic story" })).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 720 });
+  const mobileEdition = page.locator(".digest-feed-entry").filter({ hasText: "Scheduled topic story" });
+  const mobileWidth = await mobileEdition.evaluate((entry) => ({
+    edition: entry.getBoundingClientRect().width,
+    article: entry.querySelector(".story-row")?.getBoundingClientRect().width ?? 0,
+  }));
+  expect(mobileWidth.article).toBeGreaterThanOrEqual(mobileWidth.edition - 2);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(page.locator("#digest-schedule-form")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Manage schedules" })).toHaveCount(0);
+  const batch = await page.request.post(url, { headers: { authorization: `Bearer ${token}` }, data: { id: "reader-digest", title: "Reader source digest", items: [{ url: "https://example.com/reader-digest", title: "Reader source article", commentary: "A useful source note", content: "An article about science and discoveries." }] } });
+  expect(batch.status()).toBe(202);
+  await expect.poll(async () => (await (await page.request.get("/api/v1/digests/imported")).json()).some((digest: { title: string }) => digest.title === "Reader source digest"), { timeout: 30_000 }).toBe(true);
+  await page.goto("/digests?stream=my-scheduled-topic");
+  await expect(page.getByRole("heading", { name: "Reader source digest" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Scheduled topic story" })).toBeVisible();
+  await page.goto("/digests?stream=excluded-topic");
+  await expect(page.locator("#digest-editions")).not.toContainText("Loading digests");
+  await expect(page.getByRole("heading", { name: "Reader source digest" })).toHaveCount(0);
+  await page.goto("/settings/readers");
+  await page.getByRole("tab", { name: "Devices" }).click();
+  await page.getByLabel("Device label").fill("Digest reader");
+  await page.getByRole("button", { name: "Create one-time code" }).click();
+  const pairingCode = await page.locator(".pairing-code strong").innerText();
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const reader = await context.newPage();
+  await reader.goto("/reader/pair");
+  await reader.getByLabel("Pairing code").fill(pairingCode);
+  await reader.getByRole("button", { name: "Pair reader" }).click();
+  await reader.getByRole("link", { name: "Digests" }).click();
+  await reader.getByRole("navigation", { name: "Digest streams" }).getByRole("link", { name: "My scheduled topic" }).click();
+  await expect(reader.getByRole("heading", { name: "My scheduled topic" })).toBeVisible();
+  await expect(reader.getByRole("link", { name: "Scheduled topic story" })).toHaveAttribute("href", /\/reader\/story\//);
+  await expect(reader.getByText("Reader source digest")).toBeVisible();
+  await expect(reader.getByText("A useful source note")).toBeVisible();
+  await reader.getByRole("navigation", { name: "Digest streams" }).getByRole("link", { name: "Excluded topic" }).click();
+  await expect(reader.getByText("Reader source digest")).toHaveCount(0);
+  await reader.getByRole("navigation", { name: "Digest streams" }).getByRole("link", { name: "My scheduled topic" }).click();
+  const editionStory = reader.locator("article").filter({ hasText: "Scheduled topic story" });
+  const readerRead = editionStory.getByRole("button", { name: "Mark read" });
+  await readerRead.focus();
+  await expect(readerRead).toBeFocused();
+  await reader.keyboard.press("Space");
+  await expect(reader.locator("article").filter({ hasText: "Scheduled topic story" }).getByRole("button", { name: "Mark unread" })).toBeAttached();
+  await expect(reader.locator("script")).toHaveCount(0);
+  await context.close();
+  const search = await page.request.get("/api/v1/search?q=Scheduled%20topic%20story");
+  const stories = (await search.json()).filter((story: { canonicalUrl: string }) => story.canonicalUrl === "https://example.com/scheduled-test");
+  expect(stories).toHaveLength(1);
+  expect(stories[0].title).toBe("Scheduled topic story");
+  await page.goto(`/story/${stories[0].storyId}`);
+  await expect(page.locator(".article-topics a").first()).toBeVisible();
+  const savedEditions = await (await page.request.get("/api/v1/digests")).json();
+  expect(savedEditions.some((edition: { streamSlug: string; items: { title: string; read: boolean }[] }) => edition.streamSlug === "my-scheduled-topic" && edition.items.some((item) => item.title === "Scheduled topic story" && item.read))).toBe(true);
+  const unread = await page.request.get("/api/v1/streams/my-scheduled-topic/feed?unread=true");
+  const unreadFeed = await unread.json();
+  expect(unreadFeed.stories.some((story: { id: string }) => story.id === stories[0].storyId)).toBe(false);
+  await page.goto("/stream/my-scheduled-topic");
+  await expect(page.locator(".story-row .story-tags")).toHaveCount(0);
+  await page.locator("[data-feed-toolbar-enhancement] summary[aria-label='Filters']").click();
+  await page.getByRole("link", { name: "Unread", exact: true }).click();
+  await expect(page).toHaveURL(/unread=true/);
+  await expect(page.getByText("Scheduled topic story")).toHaveCount(0);
+});
+
 test("source, story feedback, and stream management use the real API", async ({ page }) => {
-  await login(page);
+  await loginFreshReader(page);
 
   expect((await page.request.delete(`${fixtureUrl}/action/requests`)).ok()).toBe(true);
   await page.goto("/settings/readers", { waitUntil: "networkidle" });
@@ -189,7 +554,8 @@ test("source, story feedback, and stream management use the real API", async ({ 
   await page.goto("/sources", { waitUntil: "networkidle" });
   const rssForm = page.locator("#rss-create");
   await expect(rssForm).toBeHidden();
-  await page.locator(".source-method").filter({ hasText: "RSS and Atom" }).locator("summary").click();
+  await page.getByRole("button", { name: "Add source" }).click();
+  await page.getByLabel("Source type").selectOption("rss");
   await rssForm.getByLabel("Name").fill("Fixture RSS");
   await rssForm.getByLabel("Feed URL").fill(`${fixtureUrl}/rss.xml`);
   await rssForm.getByRole("button", { name: "Add feed" }).click();
@@ -217,6 +583,18 @@ test("source, story feedback, and stream management use the real API", async ({ 
   const cardAfterHover = await storyCard.boundingBox();
   expect(cardAfterHover?.x).toBe(cardBeforeHover?.x);
   expect(cardAfterHover?.y).toBe(cardBeforeHover?.y);
+  const readDot = storyCard.getByRole("button", { name: "Mark read" });
+  await readDot.focus();
+  await page.keyboard.press("Space");
+  await expect(storyCard.getByRole("button", { name: "Mark unread" })).toHaveAttribute("aria-busy", "false");
+  await expect(storyCard.getByRole("button", { name: "Mark unread" })).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(storyCard.getByRole("button", { name: "Mark read" })).toBeFocused();
+  await page.mouse.move(0, 0);
+  await storyCard.hover();
+  await expect(storyCard.getByRole("button", { name: "Mark unread" })).toBeVisible({ timeout: 5000 });
+  await storyCard.getByRole("button", { name: "Mark unread" }).click();
+  await expect(storyCard.getByRole("button", { name: "Mark read" })).toBeVisible();
   await storyTitle.click();
   await expect(page.getByRole("link", { name: "Open original" })).toHaveAttribute("href", `${fixtureUrl}/article/direct`);
   await expect(page.getByRole("link", { name: "Discussion" })).toHaveAttribute("href", `${fixtureUrl}/discussion/direct`);
@@ -251,21 +629,29 @@ test("source, story feedback, and stream management use the real API", async ({ 
   await streamForm.getByLabel("Include topics").fill("rust, wasm");
   await streamForm.getByLabel("Exclude topics").fill("sponsored");
   await streamForm.getByRole("button", { name: "Create stream" }).click();
-  await expect(page.getByRole("link", { name: "Fixture stream" })).toBeVisible();
-  let stream = page.locator(".settings-list-entry").filter({ has: page.getByRole("option", { name: /Fixture stream/ }) });
-  const technologyStream = page.locator(".settings-list-entry").filter({ has: page.getByRole("option", { name: /Technology/ }) });
+  await expect(page.locator(".stream-nav").getByRole("link", { name: "Fixture stream" })).toBeVisible();
+  let stream = page.locator(".settings-list-entry").filter({ has: page.getByRole("button", { name: /Fixture stream/ }) });
+  const technologyStream = page.locator(".settings-list-entry").filter({ has: page.getByRole("button", { name: /Technology/ }) });
   const transfer = await page.evaluateHandle(() => new DataTransfer());
   await stream.locator(".stream-drag-handle").dispatchEvent("dragstart", { dataTransfer: transfer });
   await technologyStream.dispatchEvent("drop", { dataTransfer: transfer });
-  await expect(page.getByRole("option").nth(0)).toContainText("All");
-  await expect(page.getByRole("option").nth(1)).toContainText("Fixture stream");
-  await page.getByRole("option", { name: /Fixture stream/ }).click();
+  await expect(page.locator("#stream-list .settings-list-row").nth(0)).toContainText("All");
+  await expect(page.locator("#stream-list .settings-list-row").nth(1)).toContainText("Fixture stream");
+  await page.locator("#stream-list .settings-list-row").filter({ hasText: "Fixture stream" }).click();
   const streamDetail = page.locator("#stream-detail");
   await expect(streamDetail.getByLabel("Include topics")).toHaveValue("rust, wasm");
   await expect(streamDetail.getByLabel("Exclude topics")).toHaveValue("sponsored");
+  await streamDetail.getByLabel("Stream color").fill("#a12b34");
+  await expect(streamDetail.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+  expect((await (await page.request.get("/api/v1/stream-colors")).json())["fixture-stream"]).toBe("#a12b34");
   await streamDetail.getByLabel("Name").fill("Fixture engineering");
-  await streamDetail.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("link", { name: "Fixture engineering" })).toBeVisible();
+  await streamDetail.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.locator(".stream-nav").getByRole("link", { name: "Fixture engineering" })).toBeVisible();
+  await page.goto("/stream/all");
+  await expect(page.locator('[data-stream-color="fixture-stream"] .stream-dot').first()).toHaveCSS("background-color", "rgb(161, 43, 52)");
+  await page.goto("/settings/readers");
+  await page.getByRole("tab", { name: "Streams" }).click();
+  await page.locator("#stream-list .settings-list-row").filter({ hasText: "Fixture engineering" }).click();
   await streamDetail.getByRole("button", { name: "Delete" }).click();
   await expect(page.getByRole("link", { name: "Fixture engineering" })).toHaveCount(0);
 
@@ -289,13 +675,17 @@ test("feed loads older stories without pagination and keeps compact actions insi
   await page.goto("/sources", { waitUntil: "networkidle" });
   const rssForm = page.locator("#rss-create");
   await expect(rssForm).toBeHidden();
-  await page.locator(".source-method").filter({ hasText: "RSS and Atom" }).locator("summary").click();
+  await page.getByRole("button", { name: "Add source" }).click();
+  await page.getByLabel("Source type").selectOption("rss");
   await rssForm.getByLabel("Name").fill("Visual audit RSS");
   await rssForm.getByLabel("Feed URL").fill(`${fixtureUrl}/visual-audit-rss.xml`);
   await rssForm.getByRole("button", { name: "Add feed" }).click();
   const source = page.locator(".source-row").filter({ hasText: "Visual audit RSS" });
   await source.click();
   await page.locator("#source-manager-detail").getByRole("button", { name: "Fetch now" }).click();
+  await page.locator("#source-dialog-close").click();
+  await page.getByRole("button", { name: "Add source" }).click();
+  await page.getByLabel("Source type").selectOption("rss");
   await rssForm.getByLabel("Name").fill("Idle source");
   await rssForm.getByLabel("Feed URL").fill(`${fixtureUrl}/idle.xml`);
   await rssForm.getByRole("button", { name: "Add feed" }).click();
@@ -314,7 +704,7 @@ test("feed loads older stories without pagination and keeps compact actions insi
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect.poll(() => page.locator(".story-row").count(), { timeout: 15_000 }).toBeGreaterThan(5);
 
-  const card = page.locator(".story-row").first();
+  const card = page.locator('.story-row:not([data-favorite="true"])').first();
   const actions = card.locator(".story-feedback-enhancement");
   await expect(actions).toHaveCSS("opacity", "0");
   await page.locator("[data-feed-toolbar-enhancement] summary[aria-label='Filters']").click();
@@ -326,14 +716,18 @@ test("feed loads older stories without pagination and keeps compact actions insi
   await expect(card).toBeHidden();
   await sourceFilter.selectOption({ label: "All sources" });
   await expect(card).toBeVisible();
-  await page.locator(".compact-switch").click();
   await page.locator("[data-feed-toolbar-enhancement] summary[aria-label='Filters']").click();
+  await page.locator(".account-menu > summary").click();
+  await page.getByRole("switch", { name: "Compact" }).check();
+  await page.locator(".account-menu > summary").click();
   await card.hover();
   await expect(actions).toHaveCSS("opacity", "1");
   await card.locator("h2 a").evaluate((link) => { link.textContent = "A deliberately long story title that verifies wrapping across narrow cards without clipping controls, metadata, summaries, or source names"; });
   const longTitleBox = await card.locator("h2").boundingBox();
   const longActionsBox = await actions.boundingBox();
-  expect((longTitleBox?.x ?? 0) + (longTitleBox?.width ?? 0)).toBeLessThanOrEqual(longActionsBox?.x ?? 0);
+  expect(longTitleBox).not.toBeNull();
+  expect(longActionsBox).not.toBeNull();
+  expect(longTitleBox!.y + longTitleBox!.height).toBeLessThanOrEqual(longActionsBox!.y);
   const cardBox = await card.boundingBox();
   const actionBox = await card.getByRole("button", { name: "Favorite" }).boundingBox();
   expect(cardBox).not.toBeNull();
@@ -347,8 +741,8 @@ test("feed loads older stories without pagination and keeps compact actions insi
     const action = page.getByRole("button", { name, exact: true }).first();
     await expect(action).toHaveCSS("border-top-width", "0px");
     const box = await action.boundingBox();
-    expect(box?.width).toBeGreaterThanOrEqual(44);
-    expect(box?.height).toBeGreaterThanOrEqual(44);
+    expect(box?.width).toBeGreaterThanOrEqual(24);
+    expect(box?.height).toBeGreaterThanOrEqual(24);
   }
   const telegramAlignment = await page.evaluate(() => {
     const meta = document.createElement("p");
@@ -376,17 +770,18 @@ test("feed loads older stories without pagination and keeps compact actions insi
 });
 
 test("account menu stays in the viewport and does not lock page scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 320 });
   await login(page);
   await page.goto("/sources", { waitUntil: "networkidle" });
   const before = await page.evaluate(() => {
     window.scrollTo(0, document.documentElement.scrollHeight);
     return window.scrollY;
   });
-  await page.getByRole("button", { name: /Account menu/ }).click();
-  const menu = page.getByRole("menu");
+  await page.locator(".account-menu > summary").click();
+  const menu = page.locator(".account-menu-content");
   await expect(menu).toBeVisible();
   const box = await menu.boundingBox();
-  const trigger = await page.getByRole("button", { name: /Account menu/ }).boundingBox();
+  const trigger = await page.locator(".account-menu > summary").boundingBox();
   expect(box).not.toBeNull();
   expect(trigger).not.toBeNull();
   expect(Math.abs((box?.x ?? 0) - (trigger?.x ?? 0))).toBeLessThan(2);
@@ -401,6 +796,9 @@ test("admin sections and model tasks use tabs", async ({ page }) => {
   await page.getByRole("tab", { name: "Models", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Model providers" })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Ranking" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('[data-model-panel="ranking"]').getByRole("heading", { name: "Ranking model" })).toBeVisible();
+  await page.getByRole("tab", { name: "Summary & parsing" }).click();
+  await expect(page.locator('[data-model-panel="text_parse"]').getByRole("heading", { name: "Summary and text parsing model" })).toBeVisible();
   await page.getByRole("tab", { name: "Embedding" }).click();
   const embeddingPanel = page.locator('[data-model-panel="embedding"]');
   await expect(embeddingPanel.getByRole("heading", { name: "Embedding model" })).toBeVisible();

@@ -611,6 +611,30 @@ mod tests {
     }
 
     #[test]
+    fn bundled_catalog_opml_contains_each_upstream_feed_once() {
+        let catalog: Vec<serde_json::Value> = serde_json::from_slice(include_bytes!(
+            "../../../config/catalog/hackernews-summarizator.json"
+        ))
+        .unwrap();
+        let feeds = import_opml(
+            include_bytes!("../../../config/catalog/hackernews-summarizator.opml"),
+            500,
+        )
+        .unwrap();
+        let expected = catalog
+            .iter()
+            .map(|entry| entry["url"].as_str().unwrap())
+            .collect::<std::collections::BTreeSet<_>>();
+        let actual = feeds
+            .iter()
+            .map(|feed| feed.xml_url.as_str())
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(catalog.len(), expected.len());
+        assert_eq!(feeds.len(), actual.len());
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
     fn discovers_relative_feed_link_and_page_title() {
         let discovered = discover_feed(
             r#"<html><head><title>Small useful blog</title><link rel="alternate" type="application/atom+xml" href="/feed.atom"></head></html>"#,
