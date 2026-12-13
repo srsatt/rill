@@ -736,6 +736,9 @@ test("feed loads older stories without pagination and keeps compact actions insi
   expect((actionBox?.y ?? 0) + (actionBox?.height ?? 0)).toBeLessThanOrEqual((cardBox?.y ?? 0) + (cardBox?.height ?? 0));
   await expect(card.getByText("1 source in this story")).toHaveCount(0);
 
+  // Keep the next page outside the prefetch margin until both rows are read.
+  await page.evaluate(() => localStorage.removeItem("rill-compact"));
+  await page.setViewportSize({ width: 360, height: 360 });
   await page.goto("/stream/all?unread=true");
   const unreadRows = page.locator(".story-row");
   const firstUnread = unreadRows.first();
@@ -755,6 +758,7 @@ test("feed loads older stories without pagination and keeps compact actions insi
   expect(new URL((await more).url()).searchParams.get("offset")).toBe(String(loaded - 2));
   await expect.poll(() => unreadRows.count()).toBeGreaterThan(loaded);
 
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/reader/stream/all");
   for (const name of ["Like", "Dislike", "Favorite"]) {
     const action = page.getByRole("button", { name, exact: true }).first();
