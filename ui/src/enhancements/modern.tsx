@@ -106,6 +106,7 @@ function AccountMenu(props: { username: string }) {
 
 interface FeedSource { id: string; name: string; }
 
+const unreadView = new URLSearchParams(window.location.search).get("unread") === "true";
 let refreshFeedRows = (): void => {};
 
 function FeedToolbar() {
@@ -113,7 +114,6 @@ function FeedToolbar() {
       Array.from(document.querySelectorAll<HTMLElement>("article.story-row[data-story-id]"))
       .flatMap((row) => (row.dataset.topics ?? "").split(",").filter(Boolean)),
   )).sort((left, right) => left.localeCompare(right))];
-  const [view] = createSignal(new URLSearchParams(window.location.search).get("unread") === "true" ? "unread" : "all");
   const [query, setQuery] = createSignal("");
   const [topic, setTopic] = createSignal("All topics");
   const [sources, setSources] = createSignal<FeedSource[]>([]);
@@ -127,11 +127,13 @@ function FeedToolbar() {
     const normalizedQuery = query().trim().toLocaleLowerCase();
     for (const row of rows) {
       const matchesQuery = !normalizedQuery || (row.textContent ?? "").toLocaleLowerCase().includes(normalizedQuery);
-      const matchesView = view() !== "unread" || row.dataset.read !== "true";
+      const matchesView = !unreadView || row.dataset.read !== "true";
       const matchesTopic = topic() === "All topics" || (row.dataset.topics ?? "").split(",").includes(topic());
       const matchesSource = !sourceId() || (row.dataset.sourceIds ?? "").split(",").includes(sourceId());
       row.hidden = !(matchesQuery && matchesView && matchesTopic && matchesSource);
     }
+    const empty = document.querySelector<HTMLElement>("[data-unread-empty]");
+    if (empty) empty.hidden = rows.some(row => row.dataset.read !== "true") || !!document.querySelector("[data-infinite-feed]");
     list.classList.toggle("compact-stories", compact());
     rows.sort((left, right) => {
       if (sort() === "Newest") return (right.dataset.publishedAt ?? "").localeCompare(left.dataset.publishedAt ?? "");
@@ -157,7 +159,7 @@ function FeedToolbar() {
   </details><details name="feed-panel" class="feed-filters">
     <summary aria-label="Filters" title="Filters"><SlidersHorizontalIcon /></summary>
     <div class="feed-filter-panel" aria-label="Story filters">
-      <nav class="feed-view-filter" aria-label="Story view"><a href={allUrl.href} aria-current={view() === "all" ? "page" : undefined}>All</a><a href={unreadUrl.href} aria-current={view() === "unread" ? "page" : undefined}>Unread</a></nav>
+      <nav class="feed-view-filter" aria-label="Story view"><a href={allUrl.href} aria-current={!unreadView ? "page" : undefined}>All</a><a href={unreadUrl.href} aria-current={unreadView ? "page" : undefined}>Unread</a></nav>
       <label class="feed-topic"><span class="sr-only">Topic</span><select value={topic()} onChange={(event) => { setTopic(event.currentTarget.value); updateRows(); }}>{topics.map((item) => <option value={item}>{item}</option>)}</select></label>
       <label class="feed-source"><span class="sr-only">Source</span><select value={sourceId()} onChange={(event) => { setSourceId(event.currentTarget.value); updateRows(); }}><option value="">All sources</option>{sources().map((source) => <option value={source.id}>{source.name}</option>)}</select></label>
       <label class="feed-order"><span class="sr-only">Story order</span><select value={sort()} onChange={(event) => { setSort(event.currentTarget.value); updateRows(); }}><option>Ranked</option><option>Newest</option></select></label>
@@ -187,6 +189,20 @@ function StoryFeedback(props: { storyId: string; initialFavorite: boolean; initi
   );
 }
 
+async function dismissReadStory(row: HTMLElement, list: HTMLElement) {
+  if (window.matchMedia("(prefers-reduced-motion: no-preference)").matches && row.animate) {
+    await row.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(-4px)" }], {
+      duration: 160, easing: "ease-out",
+    }).finished.catch(() => {});
+  }
+  if (row.contains(document.activeElement)) {
+    const rows = Array.from(list.querySelectorAll<HTMLElement>(".story-row:not([hidden])"));
+    const index = rows.indexOf(row);
+    const neighbor = rows[index + 1] ?? rows[index - 1];
+    (neighbor?.querySelector<HTMLElement>(".read-dot") ?? document.querySelector<HTMLElement>("[data-feed-toolbar-enhancement] summary"))?.focus();
+  }
+}
+
 function StoryReadToggle(props: { storyId: string; initialRead: boolean; host: HTMLElement }) {
   const [read, setRead] = createSignal(props.initialRead);
   const [error, setError] = createSignal(false);
@@ -199,7 +215,16 @@ function StoryReadToggle(props: { storyId: string; initialRead: boolean; host: H
       if (!await mutate(`/api/v1/stories/${props.storyId}/read-state`, { read: next })) throw new Error("request failed");
       setRead(next); setError(false);
       const row = props.host.closest<HTMLElement>("[data-story-id]");
-      if (row) { row.dataset.read = String(next); row.dispatchEvent(new CustomEvent("rill:read-change", { bubbles: true })); }
+      if (row) {
+        const list = row.closest<HTMLElement>("[data-story-list]");
+        if (next && unreadView && list) {
+          row.setAttribute("aria-busy", "true");
+          await dismissReadStory(row, list);
+          row.removeAttribute("aria-busy");
+        }
+        row.dataset.read = String(next);
+        row.dispatchEvent(new CustomEvent("rill:read-change", { bubbles: true }));
+      }
       refreshFeedRows();
     } catch { setError(true); }
     finally { setBusy(false); }
@@ -209,7 +234,7 @@ function StoryReadToggle(props: { storyId: string; initialRead: boolean; host: H
     if (!row) return;
     let timer: number | undefined;
     const markRead = () => { if (!read() && !busy()) void toggle(); };
-    const enter = (event: PointerEvent) => { if (event.pointerType === "mouse") timer = window.setTimeout(markRead, 1000); };
+    const enter = (event: PointerEvent) => { if (!unreadView && event.pointerType === "mouse") timer = window.setTimeout(markRead, 1000); };
     const leave = () => window.clearTimeout(timer);
     const click = (event: MouseEvent) => {
       const target = event.target as Element;
@@ -277,7 +302,7 @@ function activateBackgroundRanking(): Promise<void> {
   const started = Date.now();
   const poll = () => {
     if (interrupted || !list.isConnected || Date.now() - started > 60_000) { finish(); return; }
-    void fetch(`/api/v1/streams/${slug}/feed?limit=5${new URLSearchParams(window.location.search).get("unread") === "true" ? "&unread=true" : ""}`, { credentials: "same-origin" })
+    void fetch(`/api/v1/streams/${slug}/feed?limit=5${unreadView ? "&unread=true" : ""}`, { credentials: "same-origin" })
       .then(async (response) => {
         if (!response.ok) { finish(); return; }
         const page = await response.json() as StreamFeedResponse;
@@ -345,13 +370,16 @@ function activateInfiniteFeed(): void {
     busy = true;
     const slug = encodeURIComponent(sentinel.dataset.stream ?? "all");
     const local = list.dataset.rankingMode === "local" ? "&local=true" : "";
-    const unread = new URLSearchParams(window.location.search).get("unread") === "true" ? "&unread=true" : "";
-    void fetch(`/api/v1/streams/${slug}/feed?offset=${offset}&limit=10${local}${unread}`, { credentials: "same-origin" })
+    const unread = unreadView ? "&unread=true" : "";
+    const start = unreadView ? list.querySelectorAll('.story-row[data-read="false"]:not([aria-busy])').length : offset;
+    void fetch(`/api/v1/streams/${slug}/feed?offset=${start}&limit=10${local}${unread}`, { credentials: "same-origin" })
       .then(async (response) => {
         if (!response.ok) throw new Error();
         const page = await response.json() as StreamFeedResponse;
         if (page.stories.length > 0) {
+          const loaded = new Set(Array.from(list.querySelectorAll<HTMLElement>(".story-row"), row => row.dataset.storyId));
           page.stories.forEach((story, index) => {
+            if (loaded.has(story.id)) return;
             const host = document.createElement("div");
             host.className = "infinite-feed-page";
             list.append(host);
@@ -366,6 +394,7 @@ function activateInfiniteFeed(): void {
         if (!page.hasMore || page.stories.length === 0) {
           observer.disconnect();
           sentinel.remove();
+          refreshFeedRows();
         }
       })
       .catch(() => { sentinel.textContent = "More stories could not be loaded."; observer.disconnect(); })

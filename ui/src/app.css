@@ -748,7 +748,7 @@
     @apply mt-2 max-w-[70ch] text-base leading-7 text-muted-foreground;
   }
   .article-body {
-    @apply max-w-[74ch] whitespace-pre-wrap text-base leading-7;
+    @apply min-w-0 text-base leading-7;
   }
   .story-document .story-source-line,
   .coverage-variant .story-source-line {
@@ -1014,9 +1014,6 @@
   display: block;
   min-height: auto;
   padding: 0;
-}
-.reader.story .article-body {
-  white-space: pre-wrap;
 }
 .reader article,
 .reader-story-title,
@@ -1397,8 +1394,26 @@ input[type="checkbox"]:checked:not([role="switch"]), input[type="radio"]:checked
 .reader .reader-header { padding-block-end: 1rem; border-color: hsl(var(--rill-border)); }
 .reader :is(.reader-wordmark, .reader-story-title, .reader-full, .reader-story-meta, .article-body) { color: inherit; }
 .reader nav a { min-block-size: 2rem; }
-.article-body { max-inline-size: 72ch; font-size: 1.0625rem; line-height: 1.65; }
-.reader.story .article-body { max-inline-size: 72ch; }
+.article-body { overflow-wrap: anywhere; max-inline-size: 72ch; font-size: 1.0625rem; line-height: 1.65; }
+.reader.story .article-body { max-inline-size: 72ch; margin-block-start: 1.25rem; }
+.article-body > * + * { margin-block-start: 1em; }
+.article-body :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 1.6em .5em;
+  font-size: 1.125em;
+  line-height: 1.3;
+  font-weight: 650;
+  text-wrap: balance;
+}
+.article-body :is(h1, h2) { font-size: 1.35em; }
+.article-body :is(ul, ol) { padding-inline-start: 1.5em; list-style: disc; }
+.article-body ol { list-style: decimal; }
+.article-body li + li { margin-block-start: .4em; }
+.article-body a { text-decoration: underline; text-underline-offset: .16em; }
+.article-body blockquote { border-inline-start: .2em solid currentColor; padding-inline-start: 1em; }
+.article-body code { font-size: .9em; }
+.article-body :is(pre, table) { display: block; max-inline-size: 100%; overflow-x: auto; }
+.article-body pre { padding: .875em; background: hsl(var(--rill-muted)); white-space: pre; }
+.article-body :is(th, td) { padding: .4em .75em; border: 1px solid hsl(var(--rill-border)); text-align: start; }
 
 @media (max-width: 768px) {
   .feed-page-header { margin: 0; padding: 0; border: 0; }

@@ -162,7 +162,7 @@ impl Default for FetchSettings {
         Self {
             timeout_seconds: 15,
             max_redirects: 5,
-            max_response_bytes: 4 * 1024 * 1024,
+            max_response_bytes: 8 * 1024 * 1024,
             allow_private_networks: false,
         }
     }

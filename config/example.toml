@@ -28,7 +28,7 @@ max_response_bytes = 2097152
 [fetch]
 timeout_seconds = 15
 max_redirects = 5
-max_response_bytes = 4194304
+max_response_bytes = 8388608
 allow_private_networks = false
 
 [ingestion]

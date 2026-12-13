@@ -55,7 +55,7 @@ export function Story(props: { page: StoryPageModel; csrfToken?: string }) {
           </div>
           {hasDistinctSummary(representative()) ? <p class="story-deck">{representative().summary}</p> : null}
         </header>
-        <div class="article-body">{representative().bodyText}</div>
+        <div class="article-body" innerHTML={props.page.bodyHtml} />
         {StoryTopics({ topics: props.page.topics })}
         {!hasAlternatives() && representative().curators.filter((path) => path.curatorCommentary).map((path) => <p class="curator-path">Via {path.sourceName ?? path.curatorId}{path.parentTitle ? ` in ${path.parentTitle}` : ""}: {path.curatorCommentary}</p>)}
         {StoryLinks({ links: representative().links, canonicalUrl: representative().canonicalUrl })}
@@ -96,7 +96,7 @@ function ReaderStory(props: { page: StoryPageModel; csrfToken: string }) {
         <h1 class="reader-story-title">{props.page.representative.title}</h1>
         <p class="reader-story-meta">{props.page.representative.canonicalUrl ? <a href={props.page.representative.canonicalUrl} target="_blank" rel="noopener noreferrer">{props.page.representative.publisher ?? "Unknown publisher"}</a> : props.page.representative.publisher ?? "Unknown publisher"}{props.page.representative.author ? ` · ${props.page.representative.author}` : ""}</p>
         {hasDistinctSummary(props.page.representative) ? <p class="reader-story-summary">{props.page.representative.summary}</p> : null}
-        <div class="article-body">{props.page.representative.bodyText}</div>
+        <div class="article-body" innerHTML={props.page.bodyHtml} />
         {StoryTopics({ topics: props.page.topics })}
         {props.page.coverageCount <= 1 && props.page.representative.curators.filter((path) => path.curatorCommentary).map((path) => <p>Via {path.sourceName ?? path.curatorId}{path.parentTitle ? ` in ${path.parentTitle}` : ""}: {path.curatorCommentary}</p>)}
         {StoryLinks({ links: props.page.representative.links, canonicalUrl: props.page.representative.canonicalUrl })}
@@ -141,7 +141,7 @@ function StoryTopics(props: { topics: string[] }) {
 
 function hasDistinctSummary(story: StoryVariantModel): boolean {
   const summary = story.summary.trim();
-  return summary !== "" && summary !== story.bodyText.trim();
+  return summary !== "" && !story.bodyText.trim().startsWith(summary);
 }
 
 function StoryLinks(props: { links: StoryLinkModel[]; canonicalUrl: string | null }) {

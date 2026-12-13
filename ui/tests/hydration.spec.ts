@@ -736,6 +736,25 @@ test("feed loads older stories without pagination and keeps compact actions insi
   expect((actionBox?.y ?? 0) + (actionBox?.height ?? 0)).toBeLessThanOrEqual((cardBox?.y ?? 0) + (cardBox?.height ?? 0));
   await expect(card.getByText("1 source in this story")).toHaveCount(0);
 
+  await page.goto("/stream/all?unread=true");
+  const unreadRows = page.locator(".story-row");
+  const firstUnread = unreadRows.first();
+  await firstUnread.hover();
+  await page.waitForTimeout(1300);
+  await expect(firstUnread).toHaveAttribute("data-read", "false");
+  await firstUnread.getByRole("button", { name: "Mark read" }).press("Space");
+  await expect(firstUnread).toBeHidden();
+  await expect(unreadRows.nth(1).locator(".read-dot")).toBeFocused();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.keyboard.press("Space");
+  await expect(unreadRows.nth(1)).toBeHidden();
+  await expect(unreadRows.nth(2).locator(".read-dot")).toBeFocused();
+  const loaded = await unreadRows.count();
+  const more = page.waitForRequest(request => request.url().includes("/api/v1/streams/all/feed?offset="));
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  expect(new URL((await more).url()).searchParams.get("offset")).toBe(String(loaded - 2));
+  await expect.poll(() => unreadRows.count()).toBeGreaterThan(loaded);
+
   await page.goto("/reader/stream/all");
   for (const name of ["Like", "Dislike", "Favorite"]) {
     const action = page.getByRole("button", { name, exact: true }).first();

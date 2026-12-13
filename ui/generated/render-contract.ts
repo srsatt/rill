@@ -24,7 +24,7 @@ export type StoryLinkModel = { url: string, relation: string, title: string | nu
 
 export type StoryVariantModel = { documentId: string, title: string, summary: string, bodyText: string, canonicalUrl: string | null, links: Array<StoryLinkModel>, author: string | null, publisher: string | null, language: string | null, publishedAt: string | null, curators: Array<CuratorPathModel>, selected: boolean, };
 
-export type StoryPageModel = { title: string, streams: Array<StreamLink>, username: string, fontFamily: string, storyId: string, topics: Array<string>, representative: StoryVariantModel, variants: Array<StoryVariantModel>, coverageCount: number, read: boolean, favorite: boolean, explicitFeedback: string | null, reader: boolean, };
+export type StoryPageModel = { title: string, streams: Array<StreamLink>, username: string, fontFamily: string, storyId: string, topics: Array<string>, bodyHtml: string, representative: StoryVariantModel, variants: Array<StoryVariantModel>, coverageCount: number, read: boolean, favorite: boolean, explicitFeedback: string | null, reader: boolean, };
 
 export type ReaderPreferencesPageModel = { title: string, username: string, streams: Array<StreamLink>, activeStream: string, };
 

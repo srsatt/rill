@@ -88,20 +88,27 @@ fn shell_streams(state: &AppState, user_id: &str) -> Vec<StreamLink> {
 }
 
 fn story_page_model(
-    detail: StoryDetailView,
+    mut detail: StoryDetailView,
     username: String,
     font_family: String,
     streams: Vec<StreamLink>,
     reader: bool,
 ) -> StoryPageModel {
+    let stored = detail.representative.sanitized_html.take();
+    let representative = story_variant_model(detail.representative);
     StoryPageModel {
-        title: detail.representative.title.clone(),
+        title: representative.title.clone(),
         streams,
         username,
         font_family,
         story_id: detail.story_id,
         topics: detail.topics,
-        representative: story_variant_model(detail.representative),
+        body_html: rill_extraction::article_html(
+            &representative.body_text,
+            stored.as_deref(),
+            representative.canonical_url.as_deref(),
+        ),
+        representative,
         variants: detail
             .variants
             .into_iter()

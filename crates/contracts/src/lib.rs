@@ -166,6 +166,7 @@ pub struct StoryPageModel {
     pub font_family: String,
     pub story_id: String,
     pub topics: Vec<String>,
+    pub body_html: String,
     pub representative: StoryVariantModel,
     pub variants: Vec<StoryVariantModel>,
     pub coverage_count: u32,
