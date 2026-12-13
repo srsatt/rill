@@ -108,7 +108,9 @@ impl AuthService {
         let session_id = Uuid::new_v4().to_string();
         let expires_at = now.saturating_add(self.reader_session_seconds);
         let mut connection = self.pool.connection()?;
-        let transaction = connection.transaction()?;
+        // Avoid upgrading a stale read snapshot when another SQLite writer commits.
+        let transaction =
+            connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         enforce_pairing_attempt_limit(&transaction, &attempt_hash, now, self.pairing_max_attempts)?;
         let pairing = transaction.query_row(
             "SELECT id, user_id, label, expires_at, consumed_at FROM pairing_codes WHERE code_hash = ?1",
