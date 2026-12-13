@@ -736,7 +736,7 @@ test("feed loads older stories without pagination and keeps compact actions insi
   expect((actionBox?.y ?? 0) + (actionBox?.height ?? 0)).toBeLessThanOrEqual((cardBox?.y ?? 0) + (cardBox?.height ?? 0));
   await expect(card.getByText("1 source in this story")).toHaveCount(0);
 
-  // Keep the next page outside the prefetch margin until both rows are read.
+  // Keep the initial page outside the prefetch margin.
   await page.evaluate(() => localStorage.removeItem("rill-compact"));
   await page.setViewportSize({ width: 360, height: 360 });
   await page.goto("/stream/all?unread=true");
@@ -749,11 +749,12 @@ test("feed loads older stories without pagination and keeps compact actions insi
   await expect(firstUnread).toBeHidden();
   await expect(unreadRows.nth(1).locator(".read-dot")).toBeFocused();
   await page.emulateMedia({ reducedMotion: "reduce" });
+  // Moving focus after marking the second row can itself trigger prefetch.
+  const loaded = await unreadRows.count();
+  const more = page.waitForRequest(request => request.url().includes("/api/v1/streams/all/feed?offset="));
   await page.keyboard.press("Space");
   await expect(unreadRows.nth(1)).toBeHidden();
   await expect(unreadRows.nth(2).locator(".read-dot")).toBeFocused();
-  const loaded = await unreadRows.count();
-  const more = page.waitForRequest(request => request.url().includes("/api/v1/streams/all/feed?offset="));
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   expect(new URL((await more).url()).searchParams.get("offset")).toBe(String(loaded - 2));
   await expect.poll(() => unreadRows.count()).toBeGreaterThan(loaded);
