@@ -1,0 +1,245 @@
+{
+  "instruction": "Exclude announcements of new products.",
+  "items": [
+    {
+      "id": "keep-01",
+      "split": "calibration",
+      "include": true,
+      "text": "An independent security audit found that a widely used network protocol can expose private messages when servers use an old default setting."
+    },
+    {
+      "id": "exclude-01",
+      "split": "calibration",
+      "include": false,
+      "text": "A company announced a brand new laptop today, highlighting its processor, release date, and starting price."
+    },
+    {
+      "id": "keep-02",
+      "split": "calibration",
+      "include": true,
+      "text": "Researchers published a peer reviewed study comparing energy consumption of existing database systems under sustained load."
+    },
+    {
+      "id": "exclude-02",
+      "split": "calibration",
+      "include": false,
+      "text": "A startup unveiled its first coding assistant product and opened a waitlist for early customers."
+    },
+    {
+      "id": "keep-03",
+      "split": "calibration",
+      "include": true,
+      "text": "A court ruled that software vendors must provide readable copies of customer data when a subscription ends."
+    },
+    {
+      "id": "exclude-03",
+      "split": "calibration",
+      "include": false,
+      "text": "The vendor introduced a new cloud database service with managed backups and usage based pricing."
+    },
+    {
+      "id": "keep-04",
+      "split": "calibration",
+      "include": true,
+      "text": "A programmer explains how she diagnosed a memory leak in a production Rust service using heap profiles."
+    },
+    {
+      "id": "exclude-04",
+      "split": "calibration",
+      "include": false,
+      "text": "A hardware maker presented a new tablet model with a larger screen and longer battery life."
+    },
+    {
+      "id": "keep-05",
+      "split": "calibration",
+      "include": true,
+      "text": "The Linux kernel maintainers discuss a proposed change to how existing file systems handle power failures."
+    },
+    {
+      "id": "exclude-05",
+      "split": "calibration",
+      "include": false,
+      "text": "A company launched its latest smartphone and announced that orders will begin next week."
+    },
+    {
+      "id": "keep-06",
+      "split": "calibration",
+      "include": true,
+      "text": "An analysis of last year\u2019s software release describes three deployment failures and the fixes applied afterward."
+    },
+    {
+      "id": "exclude-06",
+      "split": "calibration",
+      "include": false,
+      "text": "A developer tools firm introduced a new code editor product aimed at small teams."
+    },
+    {
+      "id": "keep-07",
+      "split": "calibration",
+      "include": true,
+      "text": "A university team measured the reliability of automatic speech recognition across five different languages."
+    },
+    {
+      "id": "exclude-07",
+      "split": "calibration",
+      "include": false,
+      "text": "A software vendor announced the launch of its new image generation app for professional designers."
+    },
+    {
+      "id": "keep-08",
+      "split": "calibration",
+      "include": true,
+      "text": "A long essay traces the history of open standards for exchanging office documents between government agencies."
+    },
+    {
+      "id": "exclude-08",
+      "split": "calibration",
+      "include": false,
+      "text": "A manufacturer revealed a new home router with a faster wireless chipset and a release date."
+    },
+    {
+      "id": "keep-09",
+      "split": "calibration",
+      "include": true,
+      "text": "A technical tutorial demonstrates how to configure an existing open source database for backups and recovery."
+    },
+    {
+      "id": "exclude-09",
+      "split": "calibration",
+      "include": false,
+      "text": "The company unveiled a new subscription product that automatically summarizes audio meetings."
+    },
+    {
+      "id": "keep-10",
+      "split": "calibration",
+      "include": true,
+      "text": "An advocacy group published its annual report on accessibility barriers in popular mobile applications."
+    },
+    {
+      "id": "exclude-10",
+      "split": "calibration",
+      "include": false,
+      "text": "A startup introduced a new browser and opened a public beta for users to try it."
+    },
+    {
+      "id": "keep-11",
+      "split": "holdout",
+      "include": true,
+      "text": "A developer compares two existing programming language libraries and describes the tradeoffs in their designs."
+    },
+    {
+      "id": "exclude-11",
+      "split": "holdout",
+      "include": false,
+      "text": "A camera company announced its next camera body and listed its specifications and price."
+    },
+    {
+      "id": "keep-12",
+      "split": "holdout",
+      "include": true,
+      "text": "A municipal government approved a requirement for documents to remain readable in open formats."
+    },
+    {
+      "id": "exclude-12",
+      "split": "holdout",
+      "include": false,
+      "text": "A cloud provider launched a new hosted analytics product for business customers."
+    },
+    {
+      "id": "keep-13",
+      "split": "holdout",
+      "include": true,
+      "text": "A company published a retrospective about a service outage, its root cause, and the changes made to prevent recurrence."
+    },
+    {
+      "id": "exclude-13",
+      "split": "holdout",
+      "include": false,
+      "text": "A gaming company unveiled a new handheld console during its product presentation."
+    },
+    {
+      "id": "keep-14",
+      "split": "holdout",
+      "include": true,
+      "text": "Scientists report that a previously published data set contains measurement errors that affect several conclusions."
+    },
+    {
+      "id": "exclude-14",
+      "split": "holdout",
+      "include": false,
+      "text": "A vendor introduced a new office suite and published details of its paid subscription plans."
+    },
+    {
+      "id": "keep-15",
+      "split": "holdout",
+      "include": true,
+      "text": "This discussion asks whether a proposed law would affect independent software maintainers."
+    },
+    {
+      "id": "exclude-15",
+      "split": "holdout",
+      "include": false,
+      "text": "A chip designer announced a new processor family for laptops with shipping planned next quarter."
+    },
+    {
+      "id": "keep-16",
+      "split": "holdout",
+      "include": true,
+      "text": "The author describes lessons learned while migrating a large application from PostgreSQL to SQLite."
+    },
+    {
+      "id": "exclude-16",
+      "split": "holdout",
+      "include": false,
+      "text": "A company released a new smart speaker and described its voice assistant features."
+    },
+    {
+      "id": "keep-17",
+      "split": "holdout",
+      "include": true,
+      "text": "A paper examines whether software supply chain attacks are more common in packages with a single maintainer."
+    },
+    {
+      "id": "exclude-17",
+      "split": "holdout",
+      "include": false,
+      "text": "A software startup launched its first password manager product with free and paid tiers."
+    },
+    {
+      "id": "keep-18",
+      "split": "holdout",
+      "include": true,
+      "text": "A software engineer describes a serious vulnerability and the configuration changes needed to mitigate it."
+    },
+    {
+      "id": "exclude-18",
+      "split": "holdout",
+      "include": false,
+      "text": "An electronics manufacturer introduced a new monitor and opened preorders for customers."
+    },
+    {
+      "id": "keep-19",
+      "split": "holdout",
+      "include": true,
+      "text": "A nonprofit publishes a review of how well existing screen readers work with different websites."
+    },
+    {
+      "id": "exclude-19",
+      "split": "holdout",
+      "include": false,
+      "text": "A developer platform announced a new hosted application service and advertised its introductory pricing."
+    },
+    {
+      "id": "keep-20",
+      "split": "holdout",
+      "include": true,
+      "text": "A mathematician explains a new proof of a theorem about graphs and gives examples of its implications."
+    },
+    {
+      "id": "exclude-20",
+      "split": "holdout",
+      "include": false,
+      "text": "A company presented a newly launched search product and demonstrated its features for customers."
+    }
+  ]
+}

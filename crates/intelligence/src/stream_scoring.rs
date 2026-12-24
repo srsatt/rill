@@ -345,6 +345,7 @@ mod scoring_tests {
     #[test]
     fn equal_scores_use_story_id_tie_break() {
         let candidate = |story_id: &str| Candidate {
+            stream_slug: None,
             story_id: story_id.into(),
             document_id: story_id.into(),
             title: story_id.into(),
@@ -360,6 +361,7 @@ mod scoring_tests {
             curators: Vec::new(),
             read: false,
             favorite: false,
+            feedback: None,
             vector: None,
             score: 1.0,
             explanation: serde_json::json!({}),

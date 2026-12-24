@@ -1,0 +1,520 @@
+{
+  "model": "gpt-6-luna",
+  "threshold": 0.5600000000000002,
+  "results": [
+    {
+      "id": "Julia Evans-1",
+      "source": "Julia Evans",
+      "sha256": "e53c63a8c484a29c5f43ae4456be22e85ce9db97506bf932a5696c707df6a29f",
+      "status": "ok",
+      "probability": 0.23,
+      "input_tokens": 1535
+    },
+    {
+      "id": "Julia Evans-2",
+      "source": "Julia Evans",
+      "sha256": "232c550e66e158ee68fb17d163b5951454cd4f87d725d6b57071a708852543f1",
+      "status": "ok",
+      "probability": 0.97,
+      "input_tokens": 1547
+    },
+    {
+      "id": "Julia Evans-3",
+      "source": "Julia Evans",
+      "sha256": "91bb73351fa62079cb96c9561ca4a144ee8d3fe33a7111ebbed0cdbbf3c35b82",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1531
+    },
+    {
+      "id": "Julia Evans-4",
+      "source": "Julia Evans",
+      "sha256": "833c8b65dcef8304583c713428ee191b71de6358e16793ccd02b0b4d13fb110f",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1541
+    },
+    {
+      "id": "Julia Evans-5",
+      "source": "Julia Evans",
+      "sha256": "6d2edf0200f985dae843feba7cfbf5b545259e7b122a59fd373f361021f40593",
+      "status": "ok",
+      "probability": 0.63,
+      "input_tokens": 1533
+    },
+    {
+      "id": "Julia Evans-6",
+      "source": "Julia Evans",
+      "sha256": "501ae7832c1d632eedf4b5aaaa04ef086007b242bac46e3fba662a1b0f214f46",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1534
+    },
+    {
+      "id": "Julia Evans-7",
+      "source": "Julia Evans",
+      "sha256": "696e4242265073f8c9207a26ef779f69ca10f3d8d63c903442c459104ca539d6",
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1536
+    },
+    {
+      "id": "Julia Evans-8",
+      "source": "Julia Evans",
+      "sha256": "ce7ddefb52f035e9b9297c27e996c489a00f690cc288b3dfa5317f4fca857046",
+      "status": "ok",
+      "probability": 0.98,
+      "input_tokens": 1534
+    },
+    {
+      "id": "Julia Evans-9",
+      "source": "Julia Evans",
+      "sha256": "f06a6b7e2a67ecee9d1bb3ecf688bd6631220e4ad9fda4afc52ea591fcfd3f2a",
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1539
+    },
+    {
+      "id": "Julia Evans-10",
+      "source": "Julia Evans",
+      "sha256": "7f404b4c3e6e63beb684ce1d04018f2cdc64c6eb4ac3bac6683cb3e1e7ca140a",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1533
+    },
+    {
+      "id": "Julia Evans-11",
+      "source": "Julia Evans",
+      "sha256": "ca12bc3198558b571cf4954623ff506b60bd4865ec090da6b63cfdaa481ab03a",
+      "status": "ok",
+      "probability": 0.89,
+      "input_tokens": 1549
+    },
+    {
+      "id": "Julia Evans-13",
+      "source": "Julia Evans",
+      "sha256": "f6acfb759eae88e48f2a5bffcb78c5f3ab69048f832fe029f8fe1d01005a64f5",
+      "status": "ok",
+      "probability": 0.92,
+      "input_tokens": 1541
+    },
+    {
+      "id": "Julia Evans-14",
+      "source": "Julia Evans",
+      "sha256": "105980be6d626826098656a6b2f0ec15701b2bf7966daf0da1f8afd254b68aeb",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1528
+    },
+    {
+      "id": "Julia Evans-15",
+      "source": "Julia Evans",
+      "sha256": "e454960e8950e1071242d6ce35bef6ded53cd6546e5291a4e5b4e5e8cc1f54e8",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1540
+    },
+    {
+      "id": "Go blog-1",
+      "source": "Go blog",
+      "sha256": "b9156491a57b095716424609318d10743ae265abc92b68c91026e47a825d8f58",
+      "status": "ok",
+      "probability": 0.8,
+      "input_tokens": 1393
+    },
+    {
+      "id": "Go blog-3",
+      "source": "Go blog",
+      "sha256": "bda1be859a3157d5da86c8ce19d3345826b0672f7f08af9253b17315038882b4",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1417
+    },
+    {
+      "id": "Go blog-4",
+      "source": "Go blog",
+      "sha256": "a728ebfe2d2b24a87d51a534999abd4cafade8c6adc3a6fd9534ee854d556d17",
+      "status": "ok",
+      "probability": 0.94,
+      "input_tokens": 1412
+    },
+    {
+      "id": "Go blog-5",
+      "source": "Go blog",
+      "sha256": "84cca377012b056c11ef21191b68fa5393eaa43dd170e0c25fadfccdc19bbbf1",
+      "status": "ok",
+      "probability": 0.49,
+      "input_tokens": 1421
+    },
+    {
+      "id": "Go blog-6",
+      "source": "Go blog",
+      "sha256": "93602e7c9ed8a6a1b0525ef1cf4e0236a5a661816a674dde93e072b681a8a589",
+      "status": "ok",
+      "probability": 0.92,
+      "input_tokens": 1416
+    },
+    {
+      "id": "Go blog-7",
+      "source": "Go blog",
+      "sha256": "14c1dc18ea35ef5586d15cdaefc9d056effc067c49cfa5a1d7950a0ecadcaf52",
+      "status": "ok",
+      "probability": 0.75,
+      "input_tokens": 1401
+    },
+    {
+      "id": "Go blog-8",
+      "source": "Go blog",
+      "sha256": "b7eb9e211e757536c59d0b7b1303ce36c82c166af324bb354d855af524a0ced9",
+      "status": "ok",
+      "probability": 0.6,
+      "input_tokens": 1403
+    },
+    {
+      "id": "Go blog-9",
+      "source": "Go blog",
+      "sha256": "5353745568486446dec1c6095e8337b04ab8f6131cab7af7cd8d08a73b495d02",
+      "status": "ok",
+      "probability": 0.88,
+      "input_tokens": 1407
+    },
+    {
+      "id": "Go blog-10",
+      "source": "Go blog",
+      "sha256": "05f8ffd895e082728d69d86385348e79b4437b28a5fc33f6d48d950c154f8811",
+      "status": "ok",
+      "probability": 0.79,
+      "input_tokens": 1400
+    },
+    {
+      "id": "Karpathy-2",
+      "source": "Karpathy",
+      "sha256": "648d1cccd97862d6de10748f7b8c036e60f4319d10e70bb5b3309e0723b96abe",
+      "status": "ok",
+      "probability": 0.77,
+      "input_tokens": 1403
+    },
+    {
+      "id": "Karpathy-3",
+      "source": "Karpathy",
+      "sha256": "047882e7e449b205424259130fe0166e1f9d8d7ef91add9439d49fa208ce687e",
+      "status": "ok",
+      "probability": 0.98,
+      "input_tokens": 1402
+    },
+    {
+      "id": "Karpathy-4",
+      "source": "Karpathy",
+      "sha256": "67106e8c7d2997b48f45d742ead2d3dd73714a13243fbf11bc20996a847553f1",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1401
+    },
+    {
+      "id": "Karpathy-5",
+      "source": "Karpathy",
+      "sha256": "1b7de7aff397a7ab7673823771f0756ee2b4022a9049e87bc9119d550b7192ac",
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1420
+    },
+    {
+      "id": "Karpathy-6",
+      "source": "Karpathy",
+      "sha256": "75faf293ae0dda33e2867ee34436171c27e6970fceaf2a9095723fa5ba52e94e",
+      "status": "ok",
+      "probability": 0.78,
+      "input_tokens": 1403
+    },
+    {
+      "id": "Karpathy-7",
+      "source": "Karpathy",
+      "sha256": "3085b01de90250c559a9dc7e7ca9ef00a40ae09de70b2974b15259ab7be5646e",
+      "status": "ok",
+      "probability": 0.96,
+      "input_tokens": 1402
+    },
+    {
+      "id": "Karpathy-8",
+      "source": "Karpathy",
+      "sha256": "492413de6d221ab434b3da7a0c4e96be4ce4c5b7349ebb990951eb240787861e",
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1418
+    },
+    {
+      "id": "Karpathy-10",
+      "source": "Karpathy",
+      "sha256": "17198368362f7ef11226e16cff1c9da8c880f7353e032ef3aa24a9c4e3acb1f8",
+      "status": "ok",
+      "probability": 0.98,
+      "input_tokens": 1400
+    },
+    {
+      "id": "Trail of Bits-1",
+      "source": "Trail of Bits",
+      "sha256": "0edb1ce61875f8d71fa20805d7a1176244c57803dbf8bec42747bcbf5ff8ae36",
+      "status": "ok",
+      "probability": 0.98,
+      "input_tokens": 1512
+    },
+    {
+      "id": "Trail of Bits-2",
+      "source": "Trail of Bits",
+      "sha256": "a5b34980e59f0adbb06f994ff41539e9e0b02822cb73d1a5ab0b9cf47ef84088",
+      "status": "ok",
+      "probability": 0.98,
+      "input_tokens": 1503
+    },
+    {
+      "id": "Trail of Bits-3",
+      "source": "Trail of Bits",
+      "sha256": "2735ca510a64a1a2a023693e8029ffd7be267363f02a86a857c6eb2832b69673",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1524
+    },
+    {
+      "id": "Trail of Bits-4",
+      "source": "Trail of Bits",
+      "sha256": "6b817f80e7162f53cfac24958c30eb693c4b2ee0ed9fe246e549c8e296917b4f",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1517
+    },
+    {
+      "id": "Trail of Bits-5",
+      "source": "Trail of Bits",
+      "sha256": "0f25d75a9b630a5a7bcdae73d4256d66a30938153042e556c14285e4c5f2b2c3",
+      "status": "ok",
+      "probability": 0.1,
+      "input_tokens": 1520
+    },
+    {
+      "id": "Trail of Bits-6",
+      "source": "Trail of Bits",
+      "sha256": "e0de081e206ee2314fddca223d2d3df623e1fe21c0a6c36a57a89a908a8ec34a",
+      "status": "ok",
+      "probability": 0.86,
+      "input_tokens": 1504
+    },
+    {
+      "id": "Trail of Bits-8",
+      "source": "Trail of Bits",
+      "sha256": "5ad948bdf9647c5423b959c65fe2a16c4f2ae9a14fd3351f5d8ebbf47f8843c7",
+      "status": "ok",
+      "probability": 0.98,
+      "input_tokens": 1506
+    },
+    {
+      "id": "Trail of Bits-9",
+      "source": "Trail of Bits",
+      "sha256": "2a2002c9c131cf631f7e59d0a44b6c22c95c973aa6c3f49d23c8341ac2e2e663",
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1535
+    },
+    {
+      "id": "Trail of Bits-10",
+      "source": "Trail of Bits",
+      "sha256": "185712d8dce877b746468d7cfad8bd7ced3bf149288ab2a8848a8de6c4a894a3",
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1524
+    },
+    {
+      "id": "Trail of Bits-11",
+      "source": "Trail of Bits",
+      "sha256": "b77ada93df2ca0312964ba12a71268950f6e2ad993d6d043c6546c6b723f0d49",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1517
+    },
+    {
+      "id": "Trail of Bits-12",
+      "source": "Trail of Bits",
+      "sha256": "75bece095750b7760259924a1d29751b3d4019d3e8a6ac00a6847f05c61a9d0a",
+      "status": "ok",
+      "probability": 0.69,
+      "input_tokens": 1559
+    },
+    {
+      "id": "Trail of Bits-13",
+      "source": "Trail of Bits",
+      "sha256": "c964bcbf0952404a8daee7f3657476bc08bbf575b0ae8c3b3475c52ea7d2c7fe",
+      "status": "ok",
+      "probability": 0.75,
+      "input_tokens": 1538
+    },
+    {
+      "id": "Trail of Bits-14",
+      "source": "Trail of Bits",
+      "sha256": "286fa4ff4f3e8836be839da5c4849e54453e2f48765cee777c8c400058953423",
+      "status": "ok",
+      "probability": 0.98,
+      "input_tokens": 1545
+    },
+    {
+      "id": "Project Zero-1",
+      "source": "Project Zero",
+      "sha256": "1022f28c10513da69a23d6999491cf65ce84581bb7b86e4c9a7d5a1e9a5991a3",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1543
+    },
+    {
+      "id": "Project Zero-2",
+      "source": "Project Zero",
+      "sha256": "6bdcaea25c93f014442ab1073c0dc15bd5ad58216c5ac4f8f77035157c94be66",
+      "status": "ok",
+      "probability": 0.98,
+      "input_tokens": 1512
+    },
+    {
+      "id": "Project Zero-3",
+      "source": "Project Zero",
+      "sha256": "dcd58790963efa298ad46015b8a76cdc20412f8173d96e592051f79777c46ee5",
+      "status": "ok",
+      "probability": 0.52,
+      "input_tokens": 1530
+    },
+    {
+      "id": "Project Zero-4",
+      "source": "Project Zero",
+      "sha256": "a09b7b53cc8b5a46a92edfbe97531559ef660463ac97fa8dd324fdeeac3a94cb",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1501
+    },
+    {
+      "id": "Project Zero-5",
+      "source": "Project Zero",
+      "sha256": "c3033137cd848ed6785de772e2dade4f187d8ec0caa27aef371bbf6b1dbaa581",
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1544
+    },
+    {
+      "id": "Project Zero-6",
+      "source": "Project Zero",
+      "sha256": "8c2c824e641eaf86884f1ccdbb4a71bb6b2dbe52e8cf930e84e1ed554007f74d",
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1519
+    },
+    {
+      "id": "Project Zero-7",
+      "source": "Project Zero",
+      "sha256": "7a0d2727612a746c32b4297e2c5e68f55e9e5f84cf6d2ebe9932ac6db73d478d",
+      "status": "ok",
+      "probability": 0.98,
+      "input_tokens": 1540
+    },
+    {
+      "id": "Project Zero-8",
+      "source": "Project Zero",
+      "sha256": "4ddff943c84d6099f4814fc329d38cddef45a9789d300780bef106005a3a65a7",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1517
+    },
+    {
+      "id": "Project Zero-9",
+      "source": "Project Zero",
+      "sha256": "23fee69c56f72ffa4b9b7fea29d4b1249d9e90310590744375225256356f46ba",
+      "status": "ok",
+      "probability": 0.85,
+      "input_tokens": 1528
+    },
+    {
+      "id": "Project Zero-10",
+      "source": "Project Zero",
+      "sha256": "74f5957fffa70686c833420d4c4ab57507fcedf2c285c7a0448c4befd33a885a",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1533
+    },
+    {
+      "id": "Hillel Wayne-1",
+      "source": "Hillel Wayne",
+      "sha256": "381dde613b2aca04680ffdf10a6e442f36cf61c73edfc15130e6e7df85f6182f",
+      "status": "ok",
+      "probability": 0.98,
+      "input_tokens": 1526
+    },
+    {
+      "id": "Hillel Wayne-4",
+      "source": "Hillel Wayne",
+      "sha256": "ff8a4a641a0538ba4e7913deb5c93a56568b7b72c9d32df187d6659f8a8bd458",
+      "status": "ok",
+      "probability": 0.77,
+      "input_tokens": 1535
+    },
+    {
+      "id": "Hillel Wayne-5",
+      "source": "Hillel Wayne",
+      "sha256": "4b42a35052238c95ef5ba235c1541037b46276883eb327bbcdd842e85ba74319",
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1545
+    },
+    {
+      "id": "Hillel Wayne-7",
+      "source": "Hillel Wayne",
+      "sha256": "5a4adcd4510db4af1dece368068dbf5c6c9edaba1c7ae5ace3db8e5a55001c90",
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1535
+    },
+    {
+      "id": "Hillel Wayne-9",
+      "source": "Hillel Wayne",
+      "sha256": "c8d4b5d0d26b09db1ce1c02259c9fd778cb3209077f822de3d5047523548694c",
+      "status": "ok",
+      "probability": 0.72,
+      "input_tokens": 1522
+    },
+    {
+      "id": "Hillel Wayne-11",
+      "source": "Hillel Wayne",
+      "sha256": "5b612df17379386fc734d4a2630e4c2cdbd6b5ff3e102649ef4ee89aed3e9348",
+      "status": "ok",
+      "probability": 0.95,
+      "input_tokens": 1599
+    },
+    {
+      "id": "Hillel Wayne-12",
+      "source": "Hillel Wayne",
+      "sha256": "d61e8b5159357c073add39592effa13900fb17598f04bdefc376f254bbb614d8",
+      "status": "ok",
+      "probability": 0.91,
+      "input_tokens": 1533
+    },
+    {
+      "id": "Hillel Wayne-13",
+      "source": "Hillel Wayne",
+      "sha256": "359e1f0da583fef2567ac32d67b02fe00a33e1d6af43e3d674cad5a70294fc43",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1525
+    },
+    {
+      "id": "Hillel Wayne-14",
+      "source": "Hillel Wayne",
+      "sha256": "ea6e4f5a27e8bf7bc0b89f4862bb0a63f09d12ffbe7b60ccfcd76cc7f59a10c7",
+      "status": "ok",
+      "probability": 0.98,
+      "input_tokens": 1534
+    },
+    {
+      "id": "Hillel Wayne-15",
+      "source": "Hillel Wayne",
+      "sha256": "14226e145322f921b97bbcec9a5da8d81b7e1509c04d10e2ba221955174c5c30",
+      "status": "ok",
+      "probability": 0.98,
+      "input_tokens": 1567
+    }
+  ],
+  "evaluated_on": "2026-12-05",
+  "expected_include": true
+}

@@ -8,6 +8,8 @@ rust-version.workspace = true
 [dependencies]
 async-trait.workspace = true
 futures-util.workspace = true
+jsonschema = { version = "0.67.0", default-features = false }
+regex.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true

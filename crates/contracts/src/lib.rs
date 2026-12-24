@@ -40,7 +40,7 @@ pub struct RenderResponse {
     pub hydration_state: Value,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct StreamLink {
     pub name: String,
@@ -51,14 +51,22 @@ pub struct StreamLink {
 #[serde(rename_all = "camelCase")]
 pub struct StoryCardModel {
     pub id: String,
+    #[serde(default)]
+    pub stream_slug: Option<String>,
     pub title: String,
     pub summary: String,
+    #[serde(default)]
+    pub summary_html: String,
     pub source: String,
     pub source_ids: Vec<String>,
     pub canonical_url: Option<String>,
     pub curator: Option<String>,
     pub published_at: String,
     pub read: bool,
+    #[serde(default)]
+    pub favorite: bool,
+    #[serde(default)]
+    pub feedback: Option<String>,
     pub coverage_count: u32,
     pub reading_minutes: u32,
     pub tags: Vec<String>,
@@ -73,6 +81,10 @@ pub struct FeedPageModel {
     pub stories: Vec<StoryCardModel>,
     pub username: String,
     pub font_family: String,
+    #[serde(default)]
+    pub ranking_pending: bool,
+    #[serde(default)]
+    pub unread: bool,
     pub page: u32,
     pub previous_page: Option<u32>,
     pub next_page: Option<u32>,
@@ -82,8 +94,11 @@ pub struct FeedPageModel {
 #[serde(rename_all = "camelCase")]
 pub struct LibraryPageModel {
     pub title: String,
+    #[serde(default)]
+    pub streams: Vec<StreamLink>,
     pub username: String,
     pub kind: String,
+    pub font_family: String,
     pub query: Option<String>,
     pub stories: Vec<StoryCardModel>,
 }
@@ -92,9 +107,21 @@ pub struct LibraryPageModel {
 #[serde(rename_all = "camelCase")]
 pub struct SourcesPageModel {
     pub title: String,
+    #[serde(default)]
+    pub streams: Vec<StreamLink>,
     pub username: String,
     pub email_available: bool,
     pub telegram_available: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DigestsPageModel {
+    pub title: String,
+    pub font_family: String,
+    pub username: String,
+    pub streams: Vec<StreamLink>,
+    pub active_stream: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -122,6 +149,8 @@ pub struct StoryVariantModel {
     pub document_id: String,
     pub title: String,
     pub summary: String,
+    #[serde(default)]
+    pub summary_html: String,
     pub body_text: String,
     pub canonical_url: Option<String>,
     pub links: Vec<StoryLinkModel>,
@@ -137,9 +166,13 @@ pub struct StoryVariantModel {
 #[serde(rename_all = "camelCase")]
 pub struct StoryPageModel {
     pub title: String,
+    #[serde(default)]
+    pub streams: Vec<StreamLink>,
     pub username: String,
     pub font_family: String,
     pub story_id: String,
+    pub topics: Vec<String>,
+    pub body_html: String,
     pub representative: StoryVariantModel,
     pub variants: Vec<StoryVariantModel>,
     pub coverage_count: u32,
@@ -190,17 +223,23 @@ pub struct ReaderDeviceModel {
 #[serde(rename_all = "camelCase")]
 pub struct ReaderSettingsPageModel {
     pub title: String,
+    #[serde(default)]
+    pub streams: Vec<StreamLink>,
     pub username: String,
     pub devices: Vec<ReaderDeviceModel>,
     pub new_pairing_code: Option<String>,
     #[ts(type = "number | null")]
     pub pairing_expires_at: Option<i64>,
+    pub email_available: bool,
+    pub telegram_available: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct AdminPageModel {
     pub title: String,
+    #[serde(default)]
+    pub streams: Vec<StreamLink>,
     pub username: String,
 }
 
@@ -215,6 +254,7 @@ pub fn typescript_bindings() -> String {
         FeedPageModel::decl(&config),
         LibraryPageModel::decl(&config),
         SourcesPageModel::decl(&config),
+        DigestsPageModel::decl(&config),
         CuratorPathModel::decl(&config),
         StoryLinkModel::decl(&config),
         StoryVariantModel::decl(&config),

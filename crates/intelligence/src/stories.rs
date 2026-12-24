@@ -28,6 +28,10 @@ pub struct StoryVariantView {
     pub summary: String,
     pub body_text: String,
     pub sanitized_html: Option<String>,
+    #[serde(skip)]
+    pub show_images: bool,
+    #[serde(skip)]
+    pub lead_image: Option<(String, String)>,
     pub canonical_url: Option<String>,
     pub original_url: Option<String>,
     pub links: Vec<StoryLinkView>,
@@ -52,6 +56,7 @@ pub struct StoryLinkView {
 #[serde(rename_all = "camelCase")]
 pub struct StoryDetailView {
     pub story_id: String,
+    pub topics: Vec<String>,
     pub representative: StoryVariantView,
     pub variants: Vec<StoryVariantView>,
     pub coverage_count: u32,
@@ -128,7 +133,6 @@ impl IntelligenceService {
         story_ids: &[String],
         context: &str,
     ) -> Result<Vec<RankedStory>, IntelligenceError> {
-        let preferences = self.user_preferences(user_id)?;
         let mut stories = Vec::with_capacity(story_ids.len());
         let mut seen = HashSet::new();
         for story_id in story_ids.iter().take(200) {
@@ -140,11 +144,6 @@ impl IntelligenceService {
                 Err(IntelligenceError::NotFound) => continue,
                 Err(error) => return Err(error),
             };
-            let topics = if preferences.ai_free_mode {
-                Vec::new()
-            } else {
-                self.story_topics(&detail.story_id)?
-            };
             let mut source_ids = detail
                 .variants
                 .iter()
@@ -155,6 +154,7 @@ impl IntelligenceService {
             source_ids.sort();
             source_ids.dedup();
             stories.push(RankedStory {
+                stream_slug: None,
                 story_id: detail.story_id,
                 document_id: detail.representative.document_id,
                 title: detail.representative.title,
@@ -164,8 +164,10 @@ impl IntelligenceService {
                 source_ids,
                 published_at: detail.representative.published_at,
                 read: detail.read,
+                favorite: detail.favorite,
+                feedback: detail.explicit_feedback,
                 coverage: detail.coverage_count,
-                topics,
+                topics: detail.topics,
                 score: 0.0,
                 explanation: json!({"context": context}),
             });
@@ -210,15 +212,30 @@ impl IntelligenceService {
             "SELECT d.id, d.title,
              coalesce((SELECT udp.summary_text FROM user_document_presentations udp
                WHERE udp.user_id=?2 AND udp.document_id=d.id AND udp.included=1
-                 AND udp.input_checksum=d.exact_content_hash),
+                 AND udp.input_checksum=d.exact_content_hash AND EXISTS (
+                   SELECT 1 FROM document_curators dc LEFT JOIN source_instances si ON si.id=dc.source_instance_id
+                   WHERE dc.document_id=d.id AND dc.included=1 AND coalesce(si.summary_enabled, 1)=1
+                     AND (dc.source_instance_id IS NULL OR EXISTS (SELECT 1 FROM source_access sa
+                       WHERE sa.source_instance_id=dc.source_instance_id AND (sa.user_id IS NULL OR sa.user_id=?2))))),
              (SELECT su.summary_text FROM summaries su
                WHERE su.entity_type='document' AND su.entity_id=d.id
-                 AND su.input_checksum=d.exact_content_hash
+                 AND su.input_checksum=d.exact_content_hash AND EXISTS (
+                   SELECT 1 FROM document_curators dc LEFT JOIN source_instances si ON si.id=dc.source_instance_id
+                   WHERE dc.document_id=d.id AND dc.included=1 AND coalesce(si.summary_enabled, 1)=1
+                     AND (dc.source_instance_id IS NULL OR EXISTS (SELECT 1 FROM source_access sa
+                       WHERE sa.source_instance_id=dc.source_instance_id AND (sa.user_id IS NULL OR sa.user_id=?2))))
                ORDER BY su.created_at DESC LIMIT 1), substr(d.body_text, 1, 600)),
              d.body_text, d.sanitized_html, d.canonical_url,
              (SELECT cu.original_url FROM canonical_urls cu
                WHERE cu.document_id=d.id ORDER BY cu.created_at LIMIT 1),
-             d.author, d.publisher, d.language, d.published_at, d.updated_at
+             d.author, d.publisher, d.language, d.published_at, d.updated_at,
+             EXISTS(SELECT 1 FROM document_curators dc JOIN source_image_permissions p
+               ON p.source_id=dc.source_instance_id AND p.user_id=?2
+               JOIN source_access sa ON sa.source_instance_id=p.source_id AND (sa.user_id=?2 OR sa.user_id IS NULL)
+               WHERE dc.document_id=d.id AND dc.included=1),
+             (SELECT json_array(url,coalesce(alt_text,'')) FROM media WHERE document_id=d.id
+               AND media_kind='image' AND url LIKE 'https://%' AND coalesce(width,320)>=120
+               AND coalesce(height,180)>=80 ORDER BY ordinal LIMIT 1)
              FROM story_memberships sm JOIN documents d ON d.id=sm.document_id
              WHERE sm.story_id=?1 AND EXISTS (
                SELECT 1 FROM document_access da WHERE da.document_id=d.id
@@ -236,6 +253,8 @@ impl IntelligenceService {
                 summary: row.get(2)?,
                 body_text: row.get(3)?,
                 sanitized_html: row.get(4)?,
+                show_images: row.get(12)?,
+                lead_image: row.get::<_,Option<String>>(13)?.and_then(|s| serde_json::from_str(&s).ok()),
                 canonical_url: row.get(5)?,
                 original_url: row.get(6)?,
                 links: Vec::new(),
@@ -276,6 +295,11 @@ impl IntelligenceService {
         let latest_published_at = variants.iter().filter_map(|item| item.published_at).max();
         Ok(StoryDetailView {
             story_id: story_id.to_owned(),
+            topics: if preferences.ai_free_mode {
+                Vec::new()
+            } else {
+                self.story_topics(story_id)?
+            },
             representative,
             coverage_count: u32::try_from(variants.len()).unwrap_or(u32::MAX),
             variants,
@@ -331,19 +355,33 @@ impl IntelligenceService {
         self.representative_document_id(user_id, story_id)?;
         self.pool.with_connection(|connection| {
             let transaction = connection.unchecked_transaction()?;
-            transaction.execute(
-                "INSERT INTO user_story_state(user_id, story_id, selected_document_id, read_at)
-                 VALUES (?1, ?2, NULL, CASE WHEN ?3 THEN unixepoch() END)
-                 ON CONFLICT(user_id, story_id) DO UPDATE SET
-                 read_at=CASE WHEN ?3 THEN unixepoch() END, updated_at=unixepoch()",
-                params![user_id, story_id, read],
-            )?;
+            Self::write_read_state(&transaction, user_id, story_id, read)?;
             transaction.execute(
                 "DELETE FROM recommendation_runs WHERE user_id=?1",
                 [user_id],
             )?;
             transaction.commit()
         })?;
+        Ok(())
+    }
+
+    pub(crate) fn write_read_state(
+        transaction: &rusqlite::Transaction<'_>,
+        user_id: &str,
+        story_id: &str,
+        read: bool,
+    ) -> rusqlite::Result<()> {
+        let read_version: i64 = transaction.query_row(
+            "UPDATE read_state_clock SET version=version+1 WHERE id=1 RETURNING version",
+            [], |row| row.get(0),
+        )?;
+        transaction.execute(
+            "INSERT INTO user_story_state(user_id, story_id, selected_document_id, read_at, read_version)
+             VALUES (?1, ?2, NULL, CASE WHEN ?3 THEN unixepoch() END, ?4)
+             ON CONFLICT(user_id, story_id) DO UPDATE SET
+             read_at=CASE WHEN ?3 THEN unixepoch() END, read_version=excluded.read_version, updated_at=unixepoch()",
+            params![user_id, story_id, read, read_version],
+        )?;
         Ok(())
     }
 

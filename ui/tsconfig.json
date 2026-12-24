@@ -15,5 +15,5 @@
     },
     "noEmit": true
   },
-  "include": ["src", "generated", "vite.*.config.ts"]
+  "include": ["src", "card-lab", "generated", "vite.*.config.ts"]
 }

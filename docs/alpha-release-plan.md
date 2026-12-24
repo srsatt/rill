@@ -1,15 +1,37 @@
 # Rill v0.1 alpha release plan
 
-Status: release candidate ready; GitHub prerelease remains.
+Status: new alpha update in progress; the earlier gate results below describe
+the 2026-08-20 candidate and do not establish readiness of the current changes.
+
+## New alpha update
+
+The next candidate is `v0.1.0-alpha.2`. Its database baseline differs from
+`v0.1.0-alpha.1`. Review the [database compatibility notes](alpha-release-notes.md#database-compatibility)
+before testing an existing installation.
+
+- Add the opt-in Hackernews Summarizator feed catalog and preserve its upstream
+  metadata and license. Catalog selection uses upstream polling intervals;
+  original age, per-poll, and title filters are not yet applied.
+- Use the pinned Firecrawl extractor as a bounded fallback when Rill's normal
+  article extraction produces too little text. See [the comparison](extraction-evaluation.md).
+- Add an optional OpenAI Decisions classifier with per-source and per-reader
+  filtering, cached audit records, token usage, and fail-open behavior. Private
+  content requires an explicit operator opt-in. The public-feed
+  [evaluation](decisions-evaluation.md) found the revised prompt retained all
+  64 non-announcements in a limited public-feed holdout. Decisions filtering
+  remains disabled by default pending validation for each reader's rules.
+- Re-run all gates below on the final source state, including the real consumer
+  path, database upgrade and restore, and a clean source build. Record the
+  resulting evidence before publishing an alpha.
 
 ## Release shape
 
-- Tag: `v0.1.0-alpha.1`.
+- Target tag: `v0.1.0-alpha.2`.
 - Channel: GitHub prerelease.
 - Contents: source archive and release notes. Do not publish architecture-specific binaries or a container image until CI builds and tests them on their target platforms.
-- Compatibility promise: alpha only. SQLite migrations move forward; configuration and plugin APIs may still change before `v1.0.0`.
+- Configuration, database compatibility and plugin APIs may change before `v1.0.0`.
 
-## Release blockers
+## Earlier candidate blockers — 2026-08-20
 
 No known blockers. The public `srsatt/rill` repository exists, `origin` targets
 it, official AGPL-3.0 text is present, metadata versions align at `0.1.0-alpha.1`, and
@@ -28,7 +50,7 @@ Absence of hosted CI is accepted for this source-only prerelease. Local release 
 ## Gate 1 — repository and metadata
 
 1. Add official AGPL-3.0 license text as `LICENSE`.
-2. Confirm `0.1.0-alpha.1` remains aligned across workspace metadata and OpenAPI.
+2. Confirm `0.1.0-alpha.2` remains aligned across workspace metadata and OpenAPI.
 3. Review tracked files for `.env`, databases, model artifacts, screenshots, caches, and generated secrets.
 4. Configure the intended personal GitHub repository as `origin`.
 5. Verify effective Git author and GitHub authentication are `srsatt` before any commit, push, tag, or release mutation.
@@ -62,7 +84,7 @@ Required results:
 1. Update implementation report with final typography, theme, performance, and measurement evidence.
 2. Commit only reviewed source, tests, and documentation on `main`.
 3. Push `main`; verify remote commit equals local `HEAD`.
-4. Create and push annotated tag `v0.1.0-alpha.1` from that exact commit.
+4. Create and push annotated tag `v0.1.0-alpha.2` from that exact commit.
 
 ## Gate 4 — GitHub prerelease
 

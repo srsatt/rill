@@ -29,6 +29,13 @@ struct CsrfForm {
 }
 
 #[derive(Deserialize)]
+struct ReaderDigestsQuery {
+    page: Option<u32>,
+    unread: Option<bool>,
+    stream: Option<String>,
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct PairDeviceRequest {
     label: String,
@@ -48,11 +55,20 @@ struct CreateRssSourceRequest {
 #[derive(Deserialize)]
 struct QuickAddSourceRequest {
     input: String,
+    #[serde(default)]
+    preview: bool,
+}
+
+#[derive(Deserialize)]
+struct ImportFeedCatalogRequest {
+    names: Vec<String>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CreateEmailSourceRequest {
+    #[serde(default)]
+    delivery_mode: rill_ingestion::DeliveryMode,
     name: String,
     host: String,
     #[serde(default = "default_imap_port")]
@@ -84,13 +100,18 @@ struct LibraryQuery {
 #[derive(Deserialize, Default)]
 struct ReaderPageQuery {
     page: Option<u32>,
+    unread: Option<bool>,
 }
 
 #[derive(Deserialize)]
 struct LimitQuery {
     limit: Option<usize>,
     #[serde(default)]
+    unread: bool,
+    #[serde(default)]
     offset: usize,
+    #[serde(default)]
+    local: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -119,6 +140,7 @@ struct CreateStreamRequest {
     filter: StreamFilter,
     semantic_description: Option<String>,
     ranking_instruction: Option<String>,
+    summary_prompt: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -130,6 +152,7 @@ struct UpdateStreamRequest {
     filter: StreamFilter,
     semantic_description: Option<String>,
     ranking_instruction: Option<String>,
+    summary_prompt: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -140,18 +163,23 @@ struct ReorderStreamsRequest {
 #[derive(Deserialize)]
 struct FeedbackRequest {
     feedback: FeedbackKind,
+    #[serde(default, rename = "markRead")]
+    mark_read: bool,
 }
 
 #[derive(Deserialize)]
 struct ReaderFeedbackForm {
     feedback: FeedbackKind,
     csrf_token: String,
+    return_to: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct ReaderReadForm {
     read: bool,
     csrf_token: String,
+    #[serde(default)]
+    return_to: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -215,6 +243,7 @@ struct EventResponse {
 struct StreamFeedResponse {
     stories: Vec<StoryCardModel>,
     has_more: bool,
+    ranking_pending: bool,
 }
 
 #[derive(Deserialize)]
@@ -269,4 +298,9 @@ struct PairingResponse {
 #[derive(Serialize)]
 struct ErrorResponse {
     error: &'static str,
+}
+
+#[derive(Deserialize, Default)]
+struct FeedViewQuery {
+    unread: Option<bool>,
 }

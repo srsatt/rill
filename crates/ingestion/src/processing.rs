@@ -91,6 +91,9 @@ impl IngestionService {
         if mode != DetectionMode::Auto {
             return Ok(0);
         }
+        if rill_collection_expansion::looks_like_prose_article(&item) {
+            return Ok(0);
+        }
         let base_url = item
             .source_url
             .as_deref()
@@ -271,6 +274,15 @@ impl IngestionService {
         payload: &ProcessDerivedPayload,
         article: &ExtractedArticle,
     ) -> Result<(), IngestionError> {
+        self.process_derived_article_inner(payload, article, true)
+    }
+
+    fn process_derived_article_inner(
+        &self,
+        payload: &ProcessDerivedPayload,
+        article: &ExtractedArticle,
+        replace_media: bool,
+    ) -> Result<(), IngestionError> {
         let (visibility_scope, curator_id) = self.source_identity(&payload.source_instance_id)?;
         if article.document.visibility_scope != visibility_scope {
             return Err(IngestionError::Invalid(
@@ -319,7 +331,9 @@ impl IngestionService {
                 collection_entry_id: Some(entry_id),
             },
         )?;
-        self.replace_media(&result.document_id, article)?;
+        if replace_media {
+            self.replace_media(&result.document_id, article)?;
+        }
         self.enqueue_intelligence(&result.document_id, &article.document)?;
         Ok(())
     }

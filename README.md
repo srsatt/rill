@@ -56,15 +56,18 @@ node tools/dev.mjs
 
 This uses a temporary database, starts the deterministic source fixture,
 creates `admin` with development-only password `rill-development-password`,
-seeds the local fixture feed, Hacker News, `@genau`, and `@cortex_pulse`,
-and rebuilds/restarts on Rust, UI, config, or migration changes. Set
-`RILL_DEV_DATABASE_PATH` to retain the database.
+starts without sources, and rebuilds/restarts on Rust, UI, config, or migration
+changes. Set `RILL_DEV_DATABASE_PATH` to retain the database; an existing
+database is reused without recreating its admin.
 
-Development model settings use the local Ollama OpenAI-compatible endpoint.
-Install Ollama and make `embeddinggemma:latest` and `gemma4:e4b` available
-before starting `tools/dev.mjs`. Rill uses them for 768-dimensional embeddings,
-summary plus topic enrichment, collection parsing, and instruction-aware ranking;
-model failures still fall back to the built-in local behavior.
+Development uses local Ollama `embeddinggemma:latest` for embeddings. When
+`.env` provides `LLM_URL` and `LLM_KEY`, `tools/dev.mjs` configures the gateway
+for summaries and collection parsing (`openai/gpt-6.1-terra`) and ranking
+(`openai/gpt-6-luna`). The model names can be overridden with
+`RILL_SUMMARY_MODEL` and `RILL_RANKING_MODEL`. Restart the development launcher
+after changing `.env`; its default database is temporary. Without the gateway
+variables, development uses the Ollama models in `config/development.toml`.
+The ranking provider falls back to local ranking on request failure.
 
 For real deployments, inject `RILL_MASTER_KEY` and bootstrap passwords from a
 restricted environment file or secret manager; do not keep the example shell
@@ -87,6 +90,9 @@ rill --config config.toml plugins inspect ./source-plugin.wasm
 ## Sources and personalization
 
 - RSS/Atom supports conditional requests and OPML import/export primitives.
+- The Sources page offers an opt-in catalog of 73 feeds, with upstream polling
+  intervals and duplicate protection. Original title, age, and per-poll filters
+  are preserved in the catalog but are not yet applied to imported sources.
 - Telegram public channel previews are fetched once per channel and parsed into
   shared source items. Per-user subscriptions control visibility. An optional
   teloxide bot binds Telegram identity and accepts forwarded posts or usernames.
@@ -103,6 +109,12 @@ the product usable offline. External recommendation providers are optional and
 fall back to local ranking on failure. Admins can change embedding, ranking,
 and text-parse models live while deployment-managed provider connections keep
 their URL, credentials, trust anchors, and limits.
+
+OpenAI Decisions can optionally classify topics and apply source or reader
+filtering. It does not send private documents unless explicitly enabled, and
+automatic exclusions require an operator-configured threshold. See
+[model provider configuration](docs/model-providers.md#article-classification-with-openai-decisions)
+and the [filter evaluation](docs/decisions-evaluation.md).
 
 ## Verification
 

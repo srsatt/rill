@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use rill_jobs::{EnqueueOptions, JobKind};
-use rill_model_api::{EmbeddingInput, ModelIdentity};
+use rill_model_api::{EmbeddingInput, ModelIdentity, RankCandidate, RankRequest};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -44,6 +44,7 @@ pub struct StreamView {
     pub position: i32,
     pub semantic_description: Option<String>,
     pub ranking_instruction: Option<String>,
+    pub summary_prompt: Option<String>,
     pub filter: StreamFilter,
 }
 
@@ -55,6 +56,8 @@ pub struct UserPreferences {
     pub font_family: String,
     #[serde(default)]
     pub processing_prompt: String,
+    #[serde(default)]
+    pub summary_language: String,
 }
 
 #[derive(Debug, Clone)]
@@ -65,6 +68,7 @@ pub struct CreateStreamInput {
     pub filter: StreamFilter,
     pub semantic_description: Option<String>,
     pub ranking_instruction: Option<String>,
+    pub summary_prompt: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -74,6 +78,7 @@ pub struct UpdateStreamInput {
     pub filter: StreamFilter,
     pub semantic_description: Option<String>,
     pub ranking_instruction: Option<String>,
+    pub summary_prompt: Option<String>,
 }
 
 type PreferenceCentroids = (Option<Vec<f32>>, Option<Vec<f32>>);
@@ -82,6 +87,7 @@ type PreferenceCentroids = (Option<Vec<f32>>, Option<Vec<f32>>);
 #[serde(rename_all = "camelCase")]
 pub struct RankedStory {
     pub story_id: String,
+    pub stream_slug: Option<String>,
     pub document_id: String,
     pub title: String,
     pub summary: String,
@@ -90,6 +96,8 @@ pub struct RankedStory {
     pub source_ids: Vec<String>,
     pub published_at: Option<i64>,
     pub read: bool,
+    pub favorite: bool,
+    pub feedback: Option<String>,
     pub coverage: u32,
     pub topics: Vec<String>,
     pub score: f32,
@@ -99,6 +107,7 @@ pub struct RankedStory {
 #[derive(Debug, Clone)]
 struct Candidate {
     story_id: String,
+    stream_slug: Option<String>,
     document_id: String,
     title: String,
     summary: String,
@@ -113,6 +122,7 @@ struct Candidate {
     curators: Vec<String>,
     read: bool,
     favorite: bool,
+    feedback: Option<String>,
     vector: Option<Vec<f32>>,
     score: f32,
     explanation: Value,
@@ -129,6 +139,7 @@ struct CandidateVariant {
 
 type AffinityScores = HashMap<String, HashMap<String, f32>>;
 
+include!("topic_prompts.rs");
 include!("stream_queries.rs");
 include!("stream_management.rs");
 include!("stream_models.rs");

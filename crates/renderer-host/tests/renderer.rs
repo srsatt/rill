@@ -61,10 +61,11 @@ fn renders_modern_page_deterministically_and_escapes_content() -> Result<()> {
     assert!(first.head_html.contains("Rill &lt;News&gt;"));
     assert!(first.body_html.contains("&lt;script>alert(1)&lt;/script>"));
     assert!(
-        first
+        !first
             .body_html
             .contains("href=\"/search?topic=ai%20safety\"")
     );
+    assert!(first.body_html.contains("data-topics=\"ai safety,rust\""));
     assert!(!first.body_html.contains("How this stream works"));
     assert!(!first.body_html.contains("<script>"));
     assert_eq!(first.hydration_state, request.props);
@@ -133,6 +134,7 @@ fn story_props(reader: bool) -> Value {
     json!({
         "title": "Story <detail>",
         "storyId": "story-1",
+        "topics": ["ai safety", "rust"],
         "representative": {
             "documentId": "document-1",
             "title": "Primary <story>",
@@ -216,6 +218,11 @@ fn renders_original_and_discussion_links() -> Result<()> {
     assert!(response.body_html.contains("Open original</a>"));
     assert!(response.body_html.contains("Discussion</a>"));
     assert!(response.body_html.contains("https://forum.example/story"));
+    assert!(
+        response
+            .body_html
+            .contains("href=\"/search?topic=ai%20safety\"")
+    );
     Ok(())
 }
 

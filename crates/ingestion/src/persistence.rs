@@ -154,6 +154,20 @@ impl IngestionService {
             ],
             |row| row.get(0),
         )?;
+        let identities = collection.entries.iter().map(|entry| derived_identity(&collection.parent.external_id, &entry.url).map_err(IngestionError::Invalid)).collect::<Result<std::collections::HashSet<_>, _>>()?;
+        let existing = {
+            let mut statement = transaction.prepare("SELECT id,deterministic_key FROM collection_entries WHERE expansion_id=?1")?;
+            let rows = statement.query_map([&persisted_id], |row| Ok((row.get::<_, String>(0)?,row.get::<_, String>(1)?)))?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        for (entry_id, identity) in existing {
+            if !identities.contains(&identity) {
+                transaction.execute("DELETE FROM jobs WHERE kind='ProcessDerivedItem' AND status='queued' AND json_extract(payload_json,'$.parentRawItemId')=?1 AND json_extract(payload_json,'$.derivedIdentity')=?2", params![collection.raw_id,identity])?;
+                transaction.execute("DELETE FROM collection_entries WHERE id=?1", [&entry_id])?;
+            }
+        }
+        let max_ordinal: i64 = transaction.query_row("SELECT coalesce(max(ordinal),-1) FROM collection_entries WHERE expansion_id=?1", [&persisted_id], |row| row.get(0))?;
+        transaction.execute("UPDATE collection_entries SET ordinal=ordinal+?2 WHERE expansion_id=?1", params![persisted_id,max_ordinal + i64::try_from(collection.entries.len()).unwrap_or(i64::MAX / 2) + 1])?;
         let mut inserted = 0;
         let mut pending_jobs = Vec::new();
         for entry in collection.entries {
@@ -166,14 +180,15 @@ impl IngestionService {
                  title_hint, summary_hint, author_hint, deterministic_key, commentary, extraction_method, confidence)\n\
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?8, ?9, ?10, ?11)\n\
                  ON CONFLICT(expansion_id, deterministic_key) DO UPDATE SET\n\
-                 title_hint=excluded.title_hint, author_hint=excluded.author_hint,\n\
+                 ordinal=excluded.ordinal, title_hint=excluded.title_hint, author_hint=excluded.author_hint,\n\
                  commentary=excluded.commentary, confidence=excluded.confidence",
                 params![Uuid::new_v4().to_string(), persisted_id, collection.raw_id, ordinal, entry.url,
                     entry.title_hint, entry.author_hint, identity, entry.commentary,
                     collection.extraction_method, entry.confidence],
             )?;
             inserted += usize::from(changed == 1);
-            pending_jobs.push((identity, entry.url.clone()));
+            let entry_id: String = transaction.query_row("SELECT id FROM collection_entries WHERE expansion_id=?1 AND deterministic_key=?2", params![persisted_id,identity], |row| row.get(0))?;
+            pending_jobs.push((identity, entry.url.clone(), entry_id));
         }
         if collection.display_policy == ParentDisplayPolicy::ChildrenOnly {
             let parent_document_ids = {
@@ -212,10 +227,10 @@ impl IngestionService {
         }
         transaction.commit()?;
         drop(connection);
-        if collection.display_policy == ParentDisplayPolicy::ParentOnly {
+        if collection.display_policy == ParentDisplayPolicy::ParentOnly || collection.parser_kind == "push" {
             return Ok(inserted);
         }
-        for (identity, target_url) in pending_jobs {
+        for (identity, target_url, entry_id) in pending_jobs {
             self.jobs.enqueue(
                 JobKind::ProcessDerivedItem,
                 &json!({
@@ -225,7 +240,7 @@ impl IngestionService {
                     "derivedIdentity": identity
                 }),
                 EnqueueOptions {
-                    idempotency_key: Some(format!("ProcessDerivedItem:{identity}")),
+                    idempotency_key: Some(format!("ProcessDerivedItem:{entry_id}")),
                     ..Default::default()
                 },
             )?;

@@ -2,6 +2,10 @@
 <!-- Selected official lucide-static v1.32.0 assets; ISC license. -->
 <svg xmlns="http://www.w3.org/2000/svg" version="1.1">
   <defs>
+    <symbol id="feed" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+    <symbol id="digests" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8m-8 5h8"/></symbol>
+    <symbol id="history" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 6m-2-6V6m0 5h5m3-4v5l3 2"/></symbol>
+    <symbol id="reader" viewBox="0 0 24 24"><path d="M12 6v14m0-14c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1z"/></symbol>
     <symbol id="bookmark-check" viewBox="0 0 24 24">
       <path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z"/>
       <path d="m9 10 2 2 4-4"/>

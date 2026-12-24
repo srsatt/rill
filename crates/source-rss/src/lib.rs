@@ -279,7 +279,11 @@ fn entry_to_item(entry: Entry) -> RawSourceItem {
                 .map(|text| text.content.clone())
         });
     let body_text_source = content.or(summary);
-    let body_text = body_text_source.as_deref().map(html_to_text);
+    let body_text = if body_html.is_some() {
+        body_text_source.as_deref().map(html_to_text)
+    } else {
+        body_text_source
+    };
     let categories = entry
         .categories
         .iter()
@@ -543,6 +547,12 @@ mod tests {
         let atom = parse_feed(ATOM.as_bytes(), &base, 10).unwrap();
         assert_eq!(rss[0].external_id, "story-1");
         assert_eq!(rss[0].body_text.as_deref(), Some("Useful story ."));
+        let markdown = ATOM.replace(
+            r#"<content type="html">&lt;p&gt;Atom body&lt;/p&gt;"#,
+            "<content type=\"text\">## News\n\n- One\n- Two",
+        );
+        let plain = parse_feed(markdown.as_bytes(), &base, 10).unwrap();
+        assert_eq!(plain[0].body_text.as_deref(), Some("## News\n\n- One\n- Two"));
         assert_eq!(atom[0].external_id, "atom-1");
         assert_eq!(
             atom[0].source_url.as_deref(),
@@ -608,6 +618,30 @@ mod tests {
         }];
         let xml = export_opml("Rill", &feeds);
         assert_eq!(import_opml(xml.as_bytes(), 10).unwrap(), feeds);
+    }
+
+    #[test]
+    fn bundled_catalog_opml_contains_each_upstream_feed_once() {
+        let catalog: Vec<serde_json::Value> = serde_json::from_slice(include_bytes!(
+            "../../../config/catalog/hackernews-summarizator.json"
+        ))
+        .unwrap();
+        let feeds = import_opml(
+            include_bytes!("../../../config/catalog/hackernews-summarizator.opml"),
+            500,
+        )
+        .unwrap();
+        let expected = catalog
+            .iter()
+            .map(|entry| entry["url"].as_str().unwrap())
+            .collect::<std::collections::BTreeSet<_>>();
+        let actual = feeds
+            .iter()
+            .map(|feed| feed.xml_url.as_str())
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(catalog.len(), expected.len());
+        assert_eq!(feeds.len(), actual.len());
+        assert_eq!(actual, expected);
     }
 
     #[test]

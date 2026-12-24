@@ -1,3 +1,4 @@
+import { Icon } from "./icons";
 import type { JSX } from "solid-js";
 import type { StreamLink } from "../../generated/render-contract";
 
@@ -6,21 +7,23 @@ interface ModernShellProps {
   activeHref: string;
   streams?: StreamLink[];
   activeStream?: string;
+  unread?: boolean;
+  digestStreams?: boolean;
   fontFamily?: string;
   children: JSX.Element;
   detail?: JSX.Element;
 }
 
 const primaryLinks = [
-  { href: "/stream/all", label: "Feed" },
-  { href: "/search", label: "Search" },
-  { href: "/favorites", label: "Favorites" },
-  { href: "/history", label: "History" },
-  { href: "/reader", label: "Reader mode" },
-];
+  { href: "/digests", label: "Digests", icon: "digests" },
+  { href: "/stream/all", label: "Feed", icon: "feed" },
+  { href: "/search", label: "Search", icon: "search" },
+  { href: "/favorites", label: "Favorites", icon: "bookmark" },
+  { href: "/history", label: "History", icon: "history" },
+  { href: "/reader", label: "Reader mode", icon: "reader" },
+] as const;
 
 const accountLinks = [
-  { href: "/sources", label: "Sources" },
   { href: "/settings/readers", label: "Settings" },
   { href: "/admin", label: "Administration" },
 ];
@@ -31,9 +34,14 @@ export function ModernShell(props: ModernShellProps) {
   const mobileData = () => JSON.stringify(streams());
   const sidebarLinks: JSX.Element[] = [];
   const mobileLinks: JSX.Element[] = [];
+  const streamQuery = props.activeStream && props.activeStream !== "all" ? `?stream=${encodeURIComponent(props.activeStream)}` : "";
+  const readerHref = props.digestStreams ? `/reader/digests${streamQuery}`
+    : props.activeStream && (props.activeStream !== "all" || props.unread)
+      ? `/reader/stream/${props.activeStream}${props.unread ? "?unread=true" : ""}` : "/reader";
   for (const link of primaryLinks) {
-    sidebarLinks.push(<li><a href={link.href} aria-current={props.activeHref === link.href ? "page" : undefined}>{link.label}</a></li>);
-    mobileLinks.push(<a href={link.href}>{link.label}</a>);
+    const href = link.href === "/reader" ? readerHref : link.href;
+    sidebarLinks.push(<li><a href={href} data-reader-link={link.href === "/reader" ? "" : undefined} aria-current={props.activeHref === link.href || (link.href === "/stream/all" && props.activeHref.startsWith("/stream/")) ? "page" : undefined}>{Icon({ name: link.icon })}{link.label}</a></li>);
+    mobileLinks.push(<a href={href}>{link.label}</a>);
   }
   for (const link of accountLinks) mobileLinks.push(<a href={link.href}>{link.label}</a>);
   return (
@@ -41,8 +49,9 @@ export function ModernShell(props: ModernShellProps) {
       <a class="skip-link" href="#main-content">Skip to main content</a>
       <aside class="app-sidebar" aria-label="Rill navigation">
         <div class="sidebar-brand">
-          <a class="wordmark" href="/stream/all">Rill</a>
+          <a class="wordmark" href="/digests">Rill</a>
         </div>
+        <div class="sidebar-scroll">
         <nav class="sidebar-nav" aria-label="Main navigation">
           <ul>
             {sidebarLinks}
@@ -52,19 +61,11 @@ export function ModernShell(props: ModernShellProps) {
           <section class="stream-nav" aria-labelledby="streams-heading">
             <h2 id="streams-heading">Streams</h2>
             <nav aria-label="Streams">
-              <ul>
-                {streams().map((stream) => (
-                  <li>
-                    <a href={`/stream/${stream.slug}`} aria-current={stream.slug === props.activeStream ? "page" : undefined}>
-                      <span aria-hidden="true" class="stream-dot" />
-                      {stream.name}
-                    </a>
-                  </li>
-                ))}
-              </ul>
+              <ul id="sidebar-stream-links">{streamLinks(streams(), props.activeStream, props.digestStreams)}</ul>
             </nav>
           </section>
         )}
+        </div>
         <div class="sidebar-account">
           <div data-account-enhancement data-username={username()} />
           <div class="account-fallback" data-enhancement-fallback>
@@ -75,13 +76,17 @@ export function ModernShell(props: ModernShellProps) {
       </aside>
 
       <header class="mobile-header">
-        <a class="wordmark" href="/stream/all">Rill</a>
+        <a class="wordmark" href="/digests">Rill</a>
+        {props.activeStream && props.activeStream !== "all" && !props.digestStreams
+          ? <span class="mobile-stream">{streams().find((stream) => stream.slug === props.activeStream)?.name}</span> : null}
         <div
           data-mobile-nav-enhancement
           data-username={username()}
           data-streams={mobileData()}
           data-active-stream={props.activeStream ?? ""}
           data-active-href={props.activeHref}
+          data-digest-streams={String(props.digestStreams ?? false)}
+          data-reader-href={readerHref}
         />
         <details class="mobile-nav-fallback" data-enhancement-fallback>
           <summary>Menu</summary>
@@ -97,6 +102,16 @@ export function ModernShell(props: ModernShellProps) {
       {props.detail && <aside class="app-detail" aria-label="Context and provenance">{props.detail}</aside>}
     </div>
   );
+}
+
+export function streamLinks(streams: StreamLink[], activeStream?: string, digest = false) {
+  return streams.map((stream, index) => {
+    const href = digest ? "/digests" : `/stream/${stream.slug}`;
+    return <li><a data-stream-color={stream.slug} href={href} aria-current={stream.slug === activeStream ? "page" : undefined}>
+      <span aria-hidden="true" class="stream-dot" data-stream-slot={String(index % 5)} />
+      {stream.name}
+    </a></li>;
+  });
 }
 
 export { accountLinks, primaryLinks };

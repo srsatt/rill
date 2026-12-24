@@ -1,3 +1,29 @@
+enum SourceRegistrationMode {
+    BuiltIn,
+    Email(DeliveryMode),
+    Plugin,
+    Catalog,
+}
+
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DeliveryMode {
+    #[default]
+    Auto,
+    Feed,
+    Digest,
+}
+
+impl DeliveryMode {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Feed => "feed",
+            Self::Digest => "digest",
+        }
+    }
+}
+
 impl IngestionService {
     pub fn new(pool: DbPool, maximum_collection_fan_out: usize) -> Self {
         Self {
@@ -42,7 +68,14 @@ impl IngestionService {
         shared: bool,
         config: &Value,
     ) -> Result<SourceRegistration, IngestionError> {
-        self.register_source_inner(kind, name, owner_user_id, shared, config, true)
+        self.register_source_inner(kind, name, owner_user_id, shared, config, SourceRegistrationMode::BuiltIn).map(|(source, _)| source)
+    }
+
+    pub fn register_email_source(
+        &self, name: &str, user_id: &str, config: &Value, delivery: DeliveryMode,
+    ) -> Result<SourceRegistration, IngestionError> {
+        self.register_source_inner("email", name, Some(user_id), false, config, SourceRegistrationMode::Email(delivery))
+            .map(|(source, _)| source)
     }
 
     pub fn register_plugin_source(
@@ -52,7 +85,11 @@ impl IngestionService {
         shared: bool,
         config: &Value,
     ) -> Result<SourceRegistration, IngestionError> {
-        self.register_source_inner("plugin", name, Some(owner_user_id), shared, config, false)
+        self.register_source_inner("plugin", name, Some(owner_user_id), shared, config, SourceRegistrationMode::Plugin).map(|(source, _)| source)
+    }
+
+    pub fn register_catalog_feed(&self, name: &str, user_id: &str, config: &Value) -> Result<(SourceRegistration, bool), IngestionError> {
+        self.register_source_inner("rss", name, Some(user_id), false, config, SourceRegistrationMode::Catalog)
     }
 
     fn register_source_inner(
@@ -62,8 +99,8 @@ impl IngestionService {
         owner_user_id: Option<&str>,
         shared: bool,
         config: &Value,
-        built_in: bool,
-    ) -> Result<SourceRegistration, IngestionError> {
+        mode: SourceRegistrationMode,
+    ) -> Result<(SourceRegistration, bool), IngestionError> {
         if name.trim().is_empty() {
             return Err(IngestionError::Invalid("source name is required".into()));
         }
@@ -77,6 +114,8 @@ impl IngestionService {
                 })?
             )
         };
+        let built_in = !matches!(mode, SourceRegistrationMode::Plugin);
+        let deduplicate = matches!(mode, SourceRegistrationMode::Catalog);
         let definition_id = if built_in {
             format!("builtin:{kind}")
         } else {
@@ -84,7 +123,22 @@ impl IngestionService {
         };
         let source_id = Uuid::new_v4().to_string();
         let mut connection = self.pool.connection()?;
-        let transaction = connection.transaction()?;
+        let transaction = if deduplicate {
+            connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?
+        } else {
+            connection.transaction()?
+        };
+        if deduplicate {
+            let url = config.get("url").and_then(Value::as_str).ok_or_else(|| IngestionError::Invalid("feed URL is required".into()))?;
+            let existing: Option<(String, String)> = transaction.query_row(
+                "SELECT si.id, si.visibility_scope FROM source_instances si JOIN source_definitions sd ON sd.id=si.definition_id WHERE sd.kind='rss' AND si.owner_user_id=?1 AND json_extract(si.config_json, '$.url')=?2 LIMIT 1",
+                params![owner_user_id, url], |row| Ok((row.get(0)?, row.get(1)?)),
+            ).optional()?;
+            if let Some((id, visibility_scope)) = existing {
+                transaction.commit()?;
+                return Ok((SourceRegistration { id, visibility_scope }, false));
+            }
+        }
         transaction.execute(
             "INSERT INTO source_definitions(id, kind, display_name, built_in) VALUES (?1, ?2, ?3, ?4)\n\
              ON CONFLICT(kind) DO NOTHING",
@@ -97,7 +151,7 @@ impl IngestionService {
         )?;
         transaction.execute(
             "INSERT INTO source_instances(id, definition_id, owner_user_id, name, visibility,\n\
-             visibility_scope, config_json, audience) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+             visibility_scope, config_json, audience, delivery_mode) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 source_id,
                 persisted_definition,
@@ -106,7 +160,8 @@ impl IngestionService {
                 if shared { "public" } else { "private" },
                 visibility_scope,
                 serde_json::to_string(config)?,
-                if shared { "global" } else { "owner" }
+                if shared { "global" } else { "owner" },
+                match mode { SourceRegistrationMode::Email(delivery) => delivery.as_str(), _ => "auto" }
             ],
         )?;
         if let Some(user_id) = owner_user_id {
@@ -118,10 +173,10 @@ impl IngestionService {
         transaction.commit()?;
         drop(connection);
         self.schedule_poll(&source_id, None)?;
-        Ok(SourceRegistration {
+        Ok((SourceRegistration {
             id: source_id,
             visibility_scope,
-        })
+        }, true))
     }
 
     pub async fn poll_source(

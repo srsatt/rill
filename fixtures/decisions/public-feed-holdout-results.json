@@ -1,0 +1,480 @@
+{
+  "model": "gpt-6-luna",
+  "threshold": 0.5,
+  "results": [
+    {
+      "id": "Simon Willison-1",
+      "source": "Simon Willison",
+      "sha256": "d7c4663da225eb5f09c67c0d7972ef0fbd175e64fecf839d23f1fc071ee3b160",
+      "status": "ok",
+      "probability": 0.98,
+      "input_tokens": 1531
+    },
+    {
+      "id": "Simon Willison-2",
+      "source": "Simon Willison",
+      "sha256": "c2ebf57e976c99d9d7cf26739069b0de7002b281fc086040f4d84428be5d4c6b",
+      "status": "ok",
+      "probability": 0.77,
+      "input_tokens": 1536
+    },
+    {
+      "id": "Simon Willison-3",
+      "source": "Simon Willison",
+      "sha256": "66e4e11e04828fa2c6b79a90f536b67443949a78eb68429a13c05d2e4de88a6d",
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1541
+    },
+    {
+      "id": "Simon Willison-5",
+      "source": "Simon Willison",
+      "sha256": "a0ccb791ffd224db8fa1e3f7f43d64bf33f5f573b44d65a85f89caffed06eab8",
+      "status": "ok",
+      "probability": 0.38,
+      "input_tokens": 1536
+    },
+    {
+      "id": "Simon Willison-6",
+      "source": "Simon Willison",
+      "sha256": "8a153d409157cff173c94dcd57df322996c6b11132e8a8e441af88f95aaf733e",
+      "status": "ok",
+      "probability": 0.32,
+      "input_tokens": 1527
+    },
+    {
+      "id": "Simon Willison-7",
+      "source": "Simon Willison",
+      "sha256": "5920d0f3491bf61be2466220c86877b6c46f2e4bcab50fd3d417c2798e844e77",
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1529
+    },
+    {
+      "id": "Simon Willison-8",
+      "source": "Simon Willison",
+      "sha256": "7bc71156b83e97911e0ba6502ea49830968dcb96723ba2ca0ad1729fd563ca54",
+      "status": "ok",
+      "probability": 0.96,
+      "input_tokens": 1549
+    },
+    {
+      "id": "Simon Willison-9",
+      "source": "Simon Willison",
+      "sha256": "98c8c41ee846d50759f03ec38bff12dddd80b69c703790e46b824bbf331e463a",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1529
+    },
+    {
+      "id": "Simon Willison-10",
+      "source": "Simon Willison",
+      "sha256": "57cbc25836c28e3575575be00313b87ccd1765e2b362e8b6461bb5e6554978fb",
+      "status": "ok",
+      "probability": 0.61,
+      "input_tokens": 1525
+    },
+    {
+      "id": "Simon Willison-12",
+      "source": "Simon Willison",
+      "sha256": "711e04dc20483e18002b1635a120960a07ac0b8a5c14482fed5e2ff5ea1f9185",
+      "status": "ok",
+      "probability": 0.89,
+      "input_tokens": 1554
+    },
+    {
+      "id": "Simon Willison-15",
+      "source": "Simon Willison",
+      "sha256": "a0fd2b048ba4256ce8a6b2e8661536024b96ae02db8a573874a83bac426251f5",
+      "status": "ok",
+      "probability": 0.78,
+      "input_tokens": 1534
+    },
+    {
+      "id": "Armin Ronacher-1",
+      "source": "Armin Ronacher",
+      "sha256": "0103adfe3af982dee1e23db6db255cc958f6bed46efa630502d1108de4ac833d",
+      "status": "refused_or_invalid",
+      "probability": null,
+      "input_tokens": 1359
+    },
+    {
+      "id": "Armin Ronacher-2",
+      "source": "Armin Ronacher",
+      "sha256": "9093a0c818e51d9405230515dc3e51a4c463b7d3cd42c81551fd30f1d7c8a0de",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1523
+    },
+    {
+      "id": "Armin Ronacher-3",
+      "source": "Armin Ronacher",
+      "sha256": "a59cdc15fa01e01da59deab9bbb1b0d5a16c0a4785e8470eb7a1e29cf54dc66e",
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1522
+    },
+    {
+      "id": "Armin Ronacher-4",
+      "source": "Armin Ronacher",
+      "sha256": "3e7c113178a639c4bc0030d43fce14e249d42cff0494192826c39e48c7fdbdfe",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1524
+    },
+    {
+      "id": "Armin Ronacher-5",
+      "source": "Armin Ronacher",
+      "sha256": "79ae0cb90963f1d7d5bc8de221df4e156a99b5dc2cdc310ea81cd9362c0b51e8",
+      "status": "ok",
+      "probability": 0.56,
+      "input_tokens": 1526
+    },
+    {
+      "id": "Armin Ronacher-7",
+      "source": "Armin Ronacher",
+      "sha256": "b9dc21bb3a92775bcc33713a44b3c2c765d7639d1a1e09e68659e05f4b3670c6",
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1533
+    },
+    {
+      "id": "Armin Ronacher-8",
+      "source": "Armin Ronacher",
+      "sha256": "457b1a4cb692459f83fccb90f28054bfb170584965dcebf0e240339d73853dfc",
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1538
+    },
+    {
+      "id": "Armin Ronacher-9",
+      "source": "Armin Ronacher",
+      "sha256": "6c876e3e1e397e100f59d321cbc30b1cb06132aa90c0708c2faa5a9ffb4adb04",
+      "status": "ok",
+      "probability": 0.77,
+      "input_tokens": 1526
+    },
+    {
+      "id": "Armin Ronacher-10",
+      "source": "Armin Ronacher",
+      "sha256": "31cd9ca4ccc56772a510c51b5be188d937a859ea5dedde8dbd074dd695d0945e",
+      "status": "ok",
+      "probability": 0.9,
+      "input_tokens": 1524
+    },
+    {
+      "id": "Drew DeVault-3",
+      "source": "Drew DeVault",
+      "sha256": "46329e9261f1fdee5128f75d75b4f5a2c112665698eb544b2cb77b1afd2fbfc3",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1529
+    },
+    {
+      "id": "Drew DeVault-4",
+      "source": "Drew DeVault",
+      "sha256": "c76f4ff55fef4e065f7ab2c2fdede503563dd78d5adc002d24bc01206498e469",
+      "status": "ok",
+      "probability": 0.95,
+      "input_tokens": 1535
+    },
+    {
+      "id": "Drew DeVault-5",
+      "source": "Drew DeVault",
+      "sha256": "e0d2e896e100dd0ce1f9d53cf4d81fdd68064585c0da88877d5ba056e49c93ec",
+      "status": "ok",
+      "probability": 0.94,
+      "input_tokens": 1525
+    },
+    {
+      "id": "Drew DeVault-7",
+      "source": "Drew DeVault",
+      "sha256": "d134235238695815dd966a90e42fae265ac25c02eeb0c61b06616af76768d5b1",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1463
+    },
+    {
+      "id": "Drew DeVault-8",
+      "source": "Drew DeVault",
+      "sha256": "95b1abe1ea02e79efef05d61e124de39681a0064a31ee79bcee42f48aaecc6ec",
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1470
+    },
+    {
+      "id": "Drew DeVault-9",
+      "source": "Drew DeVault",
+      "sha256": "1c5212d372fd0aa163d07389d3a4340f4cc4f6e10b11648742a58b68dd71299e",
+      "status": "ok",
+      "probability": 0.93,
+      "input_tokens": 1535
+    },
+    {
+      "id": "Drew DeVault-10",
+      "source": "Drew DeVault",
+      "sha256": "07c218839fabf3b6f738c74b05669a2adf022edfab90a654e9e357da03ed126c",
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1522
+    },
+    {
+      "id": "Drew DeVault-11",
+      "source": "Drew DeVault",
+      "sha256": "d4684f844dce48a0feaa11f4a41e7a1a84b817fb78d6bc33260f2995b7919957",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1532
+    },
+    {
+      "id": "Drew DeVault-13",
+      "source": "Drew DeVault",
+      "sha256": "99c2c6c0756226bb9bb0f26daa18e090af257da50ad5f971eb21fc45cab25d9a",
+      "status": "ok",
+      "probability": 0.98,
+      "input_tokens": 1542
+    },
+    {
+      "id": "Drew DeVault-14",
+      "source": "Drew DeVault",
+      "sha256": "aae1d34e1a8da205b447d4f002db1b09aecb7cd892f57cb60f72cd9132c24211",
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1536
+    },
+    {
+      "id": "Drew DeVault-15",
+      "source": "Drew DeVault",
+      "sha256": "364908cd7caf898b691e8fd4cea4fef909206bd74440b46d6b53d36b79f7014a",
+      "status": "ok",
+      "probability": 0.7,
+      "input_tokens": 1528
+    },
+    {
+      "id": "Xe Iaso-1",
+      "source": "Xe Iaso",
+      "sha256": "c25d1fccd7cc9314caa3c7956fefde44c88d96f895e4e221cd2503c0cd44819e",
+      "status": "ok",
+      "probability": 0.47,
+      "input_tokens": 1389
+    },
+    {
+      "id": "Xe Iaso-2",
+      "source": "Xe Iaso",
+      "sha256": "e789414666d9123490d41d1c7925ca0850fec3f9929fead02aac83521c07285d",
+      "status": "ok",
+      "probability": 0.69,
+      "input_tokens": 1400
+    },
+    {
+      "id": "Xe Iaso-10",
+      "source": "Xe Iaso",
+      "sha256": "3b2d7ea66d10d6aaa4692920348db25b4f8a3fd1babf18b8dc532e633de2c131",
+      "status": "ok",
+      "probability": 0.48,
+      "input_tokens": 1390
+    },
+    {
+      "id": "matklad-1",
+      "source": "matklad",
+      "sha256": "d04319375e35ff2b28fd6a7afb21faca88d75b5e0c1001c3d05f3f8aac7a7db6",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1427
+    },
+    {
+      "id": "matklad-2",
+      "source": "matklad",
+      "sha256": "8c7a6e5aaf672f6a8b69bc12380c36e4d3dbf0e480847c2e0dc3c6993c83f823",
+      "status": "ok",
+      "probability": 0.73,
+      "input_tokens": 1404
+    },
+    {
+      "id": "matklad-3",
+      "source": "matklad",
+      "sha256": "cbae0775c97e4cb38da04146e2fc27685fd9c751060af045171b52dc0da4808f",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1420
+    },
+    {
+      "id": "matklad-4",
+      "source": "matklad",
+      "sha256": "24a97c5aaa5e6bbe7ed357159c8ad0d9e83fbdb73e28ea5f9efc6c65cfe2d39f",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1429
+    },
+    {
+      "id": "matklad-5",
+      "source": "matklad",
+      "sha256": "7a1a92e6a052559d07c6beb54608087f55e3eb0a5fc8b41b01ddba985ff248bb",
+      "status": "refused_or_invalid",
+      "probability": null,
+      "input_tokens": 1234
+    },
+    {
+      "id": "matklad-6",
+      "source": "matklad",
+      "sha256": "d71ec61b1edd96e074d32f3a65aadfbffdec14b767fd8498e2d3e6eb6679ebe0",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1442
+    },
+    {
+      "id": "matklad-8",
+      "source": "matklad",
+      "sha256": "6d408bb86bb14ee2c3a98788c611649ff0b57a5277d59ad7abee56e2a46a1a95",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1422
+    },
+    {
+      "id": "matklad-9",
+      "source": "matklad",
+      "sha256": "45577b0a864c9fe38630a2a332c0efe385322f1001b45915886823894de4d915",
+      "status": "ok",
+      "probability": 0.95,
+      "input_tokens": 1409
+    },
+    {
+      "id": "matklad-10",
+      "source": "matklad",
+      "sha256": "fa4e7a5ccb8d1d16eb38efc33b043b464abd4503e616395add1eac4697102ddd",
+      "status": "ok",
+      "probability": 0.98,
+      "input_tokens": 1463
+    },
+    {
+      "id": "tonsky-1",
+      "source": "tonsky",
+      "sha256": "f1f74007df9d9ab048d8bc9b19ea90db866c738977993e29b45f3439ddd5e3f1",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1472
+    },
+    {
+      "id": "tonsky-3",
+      "source": "tonsky",
+      "sha256": "20573e5e641055e4967942202fa1cbd6bd43675fdc7b848a711fe40c40d1fbaf",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1398
+    },
+    {
+      "id": "tonsky-4",
+      "source": "tonsky",
+      "sha256": "b0ebb188312282ba53d93f69656421caf2a6eba8f3b063244426c190294e042b",
+      "status": "ok",
+      "probability": 0.84,
+      "input_tokens": 1422
+    },
+    {
+      "id": "tonsky-5",
+      "source": "tonsky",
+      "sha256": "2b402e000557cd4ac3a8d47fde27d3f905a823fc8080d4e8debcf18618f28434",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1448
+    },
+    {
+      "id": "tonsky-6",
+      "source": "tonsky",
+      "sha256": "397ef430fafe58192426383da949b013044723b309eb94ca038f75990ae77a15",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1412
+    },
+    {
+      "id": "tonsky-7",
+      "source": "tonsky",
+      "sha256": "7411496662a7d4bbb57d2b0ccf9b15e00e17470c96da282bdb1152806c0ea5aa",
+      "status": "ok",
+      "probability": 0.98,
+      "input_tokens": 1399
+    },
+    {
+      "id": "Brendan Gregg-1",
+      "source": "Brendan Gregg",
+      "sha256": "27fb10e1d5d1a1fe545f0132675d1a2c5735af114f62f4c3cf59592d05264463",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1517
+    },
+    {
+      "id": "Brendan Gregg-2",
+      "source": "Brendan Gregg",
+      "sha256": "cb4615fb44888bcfaa9296ffa2cf9069ab4145c4302ecc3b7e41addc8982206f",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1537
+    },
+    {
+      "id": "Brendan Gregg-3",
+      "source": "Brendan Gregg",
+      "sha256": "411499cda66bd819f3c9a1aeb7293cc1b330b2562a00ee5cf16d46985fffdde0",
+      "status": "ok",
+      "probability": 0.86,
+      "input_tokens": 1535
+    },
+    {
+      "id": "Brendan Gregg-4",
+      "source": "Brendan Gregg",
+      "sha256": "ef37e502e7c1cf56d6fe612fa739f79a22d612e5e0d18b625d351eccab668fc1",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1522
+    },
+    {
+      "id": "Brendan Gregg-5",
+      "source": "Brendan Gregg",
+      "sha256": "10c5354aee4d7f7d5794e233fd73152395aad6d59c241d46c8f28c2bb13e3464",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1505
+    },
+    {
+      "id": "Brendan Gregg-6",
+      "source": "Brendan Gregg",
+      "sha256": "30c012bba01ec0afacecd0f3c62e06121728cac2495ef053dfbe62359bb3d489",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1519
+    },
+    {
+      "id": "Brendan Gregg-7",
+      "source": "Brendan Gregg",
+      "sha256": "8878ef2a1de4504567ddb42bbe23112429c365ec5c1ddf24c7ff9372386c391a",
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1538
+    },
+    {
+      "id": "Brendan Gregg-8",
+      "source": "Brendan Gregg",
+      "sha256": "d56628bb666e88bfdded80ad39cd41b295f309a7706501b0f121751935a057a1",
+      "status": "ok",
+      "probability": 0.76,
+      "input_tokens": 1523
+    },
+    {
+      "id": "Brendan Gregg-9",
+      "source": "Brendan Gregg",
+      "sha256": "3ae5f6fc74bcdd9885b60d1a20971c04cad936a3f4958a5652da6f990729ba57",
+      "status": "ok",
+      "probability": 0.24,
+      "input_tokens": 1523
+    },
+    {
+      "id": "Brendan Gregg-10",
+      "source": "Brendan Gregg",
+      "sha256": "2c03d3d6f711e7a3f26b6fa4c8de0c43e973105fbc4b261c5d14cdb884dc10b7",
+      "status": "ok",
+      "probability": 0.81,
+      "input_tokens": 1512
+    }
+  ],
+  "evaluated_on": "2026-12-05",
+  "expected_include": true
+}

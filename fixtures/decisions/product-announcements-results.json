@@ -1,0 +1,326 @@
+{
+  "model": "gpt-6-luna",
+  "threshold": 0.5600000000000002,
+  "results": [
+    {
+      "id": "keep-01",
+      "split": "calibration",
+      "include": true,
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1409
+    },
+    {
+      "id": "exclude-01",
+      "split": "calibration",
+      "include": false,
+      "status": "ok",
+      "probability": 0.06,
+      "input_tokens": 1406
+    },
+    {
+      "id": "keep-02",
+      "split": "calibration",
+      "include": true,
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1403
+    },
+    {
+      "id": "exclude-02",
+      "split": "calibration",
+      "include": false,
+      "status": "ok",
+      "probability": 0.23,
+      "input_tokens": 1403
+    },
+    {
+      "id": "keep-03",
+      "split": "calibration",
+      "include": true,
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1404
+    },
+    {
+      "id": "exclude-03",
+      "split": "calibration",
+      "include": false,
+      "status": "ok",
+      "probability": 0.46,
+      "input_tokens": 1402
+    },
+    {
+      "id": "keep-04",
+      "split": "calibration",
+      "include": true,
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1404
+    },
+    {
+      "id": "exclude-04",
+      "split": "calibration",
+      "include": false,
+      "status": "ok",
+      "probability": 0.17,
+      "input_tokens": 1403
+    },
+    {
+      "id": "keep-05",
+      "split": "calibration",
+      "include": true,
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1404
+    },
+    {
+      "id": "exclude-05",
+      "split": "calibration",
+      "include": false,
+      "status": "ok",
+      "probability": 0.03,
+      "input_tokens": 1401
+    },
+    {
+      "id": "keep-06",
+      "split": "calibration",
+      "include": true,
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1404
+    },
+    {
+      "id": "exclude-06",
+      "split": "calibration",
+      "include": false,
+      "status": "ok",
+      "probability": 0.03,
+      "input_tokens": 1401
+    },
+    {
+      "id": "keep-07",
+      "split": "calibration",
+      "include": true,
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1401
+    },
+    {
+      "id": "exclude-07",
+      "split": "calibration",
+      "include": false,
+      "status": "ok",
+      "probability": 0.27,
+      "input_tokens": 1402
+    },
+    {
+      "id": "keep-08",
+      "split": "calibration",
+      "include": true,
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1403
+    },
+    {
+      "id": "exclude-08",
+      "split": "calibration",
+      "include": false,
+      "status": "ok",
+      "probability": 0.23,
+      "input_tokens": 1403
+    },
+    {
+      "id": "keep-09",
+      "split": "calibration",
+      "include": true,
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1403
+    },
+    {
+      "id": "exclude-09",
+      "split": "calibration",
+      "include": false,
+      "status": "ok",
+      "probability": 0.56,
+      "input_tokens": 1399
+    },
+    {
+      "id": "keep-10",
+      "split": "calibration",
+      "include": true,
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1401
+    },
+    {
+      "id": "exclude-10",
+      "split": "calibration",
+      "include": false,
+      "status": "ok",
+      "probability": 0.22,
+      "input_tokens": 1403
+    },
+    {
+      "id": "keep-11",
+      "split": "holdout",
+      "include": true,
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1403
+    },
+    {
+      "id": "exclude-11",
+      "split": "holdout",
+      "include": false,
+      "status": "ok",
+      "probability": 0.47,
+      "input_tokens": 1401
+    },
+    {
+      "id": "keep-12",
+      "split": "holdout",
+      "include": true,
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1401
+    },
+    {
+      "id": "exclude-12",
+      "split": "holdout",
+      "include": false,
+      "status": "ok",
+      "probability": 0.67,
+      "input_tokens": 1399
+    },
+    {
+      "id": "keep-13",
+      "split": "holdout",
+      "include": true,
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1408
+    },
+    {
+      "id": "exclude-13",
+      "split": "holdout",
+      "include": false,
+      "status": "ok",
+      "probability": 0.41,
+      "input_tokens": 1399
+    },
+    {
+      "id": "keep-14",
+      "split": "holdout",
+      "include": true,
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1402
+    },
+    {
+      "id": "exclude-14",
+      "split": "holdout",
+      "include": false,
+      "status": "ok",
+      "probability": 0.53,
+      "input_tokens": 1402
+    },
+    {
+      "id": "keep-15",
+      "split": "holdout",
+      "include": true,
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1400
+    },
+    {
+      "id": "exclude-15",
+      "split": "holdout",
+      "include": false,
+      "status": "ok",
+      "probability": 0.31,
+      "input_tokens": 1402
+    },
+    {
+      "id": "keep-16",
+      "split": "holdout",
+      "include": true,
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1402
+    },
+    {
+      "id": "exclude-16",
+      "split": "holdout",
+      "include": false,
+      "status": "ok",
+      "probability": 0.31,
+      "input_tokens": 1400
+    },
+    {
+      "id": "keep-17",
+      "split": "holdout",
+      "include": true,
+      "status": "ok",
+      "probability": 0.98,
+      "input_tokens": 1405
+    },
+    {
+      "id": "exclude-17",
+      "split": "holdout",
+      "include": false,
+      "status": "ok",
+      "probability": 0.35,
+      "input_tokens": 1401
+    },
+    {
+      "id": "keep-18",
+      "split": "holdout",
+      "include": true,
+      "status": "ok",
+      "probability": 1,
+      "input_tokens": 1402
+    },
+    {
+      "id": "exclude-18",
+      "split": "holdout",
+      "include": false,
+      "status": "ok",
+      "probability": 0.71,
+      "input_tokens": 1400
+    },
+    {
+      "id": "keep-19",
+      "split": "holdout",
+      "include": true,
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1402
+    },
+    {
+      "id": "exclude-19",
+      "split": "holdout",
+      "include": false,
+      "status": "ok",
+      "probability": 0.82,
+      "input_tokens": 1401
+    },
+    {
+      "id": "keep-20",
+      "split": "holdout",
+      "include": true,
+      "status": "ok",
+      "probability": 0.99,
+      "input_tokens": 1405
+    },
+    {
+      "id": "exclude-20",
+      "split": "holdout",
+      "include": false,
+      "status": "ok",
+      "probability": 0.55,
+      "input_tokens": 1401
+    }
+  ]
+}

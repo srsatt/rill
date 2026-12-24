@@ -77,3 +77,13 @@ measurements, not Linux deployment numbers or sustained-load capacity claims.
 Repeat on the target host with real feed volume, concurrent users, Telegram and
 IMAP connections, plugins, Actions, external models, and long-running jobs
 before setting production memory limits.
+
+## Alpha update measurement — 2026-12-05
+
+`cargo xtask measure` passed on macOS with isolated fixture and service ports.
+It measured the release executable at 25,751,696 bytes and the AOT renderer at
+2,122,072 bytes. Cold startup to readiness was 28.4 ms; idle RSS was 19,169,280
+bytes, peak RSS during fixture RSS ingestion was 25,755,648 bytes, and peak
+RSS during the 25-link collection fixture was 25,952,256 bytes. The Reader
+build referenced no JavaScript. These short local measurements are not capacity
+or sustained-load claims.

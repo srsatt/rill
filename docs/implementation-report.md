@@ -1,5 +1,16 @@
 # Final implementation report
 
+## Alpha update — 2026-12-05
+
+The alpha adds an optional 73-feed catalog, extraction fallback, and Decisions
+classification. See [draft release notes](alpha-release-notes.md) for the
+verification results and limitations. The earlier alpha build measured 28.4 ms
+to readiness, 19,169,280 bytes idle RSS, and 25,755,648 bytes peak RSS during
+fixture feed ingestion. The executable was 25,751,696 bytes; the Reader
+referenced no JavaScript. These are short local measurements, not production
+capacity figures. The method and remaining measurements are documented in
+[resource measurements](resource-measurements.md).
+
 ## PoC completion update — 2026-08-19
 
 ### TL;DR

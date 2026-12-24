@@ -1,0 +1,95 @@
+<?xml version='1.0' encoding='utf-8'?>
+<opml version="2.0">
+  <head>
+    <title>Hackernews Summarizator feed catalog</title>
+  </head>
+  <body>
+    <outline text="ai" title="ai">
+      <outline text="Simon Willison" title="Simon Willison" type="rss" xmlUrl="https://simonwillison.net/atom/entries/" />
+      <outline text="Karpathy" title="Karpathy" type="rss" xmlUrl="https://karpathy.bearblog.dev/feed/" />
+      <outline text="Sebastian Raschka" title="Sebastian Raschka" type="rss" xmlUrl="https://magazine.sebastianraschka.com/feed" />
+      <outline text="Interconnects" title="Interconnects" type="rss" xmlUrl="https://www.interconnects.ai/feed" />
+      <outline text="Geoffrey Huntley" title="Geoffrey Huntley" type="rss" xmlUrl="https://ghuntley.com/rss/" />
+      <outline text="Anthropic Engineering" title="Anthropic Engineering" type="rss" xmlUrl="https://raw.githubusercontent.com/Olshansk/rss-feeds/main/feeds/feed_anthropic_engineering.xml" />
+    </outline>
+    <outline text="dev" title="dev">
+      <outline text="Mitchell Hashimoto" title="Mitchell Hashimoto" type="rss" xmlUrl="https://mitchellh.com/feed.xml" />
+      <outline text="antirez" title="antirez" type="rss" xmlUrl="https://antirez.com/rss" />
+      <outline text="Dan Luu" title="Dan Luu" type="rss" xmlUrl="https://danluu.com/atom.xml" />
+      <outline text="Armin Ronacher" title="Armin Ronacher" type="rss" xmlUrl="https://lucumr.pocoo.org/feed.atom" />
+      <outline text="Thorsten Ball" title="Thorsten Ball" type="rss" xmlUrl="https://registerspill.thorstenball.com/feed" />
+      <outline text="Hillel Wayne" title="Hillel Wayne" type="rss" xmlUrl="https://buttondown.com/hillelwayne/rss" />
+      <outline text="Charity Majors" title="Charity Majors" type="rss" xmlUrl="https://charity.wtf/feed/" />
+      <outline text="Drew DeVault" title="Drew DeVault" type="rss" xmlUrl="https://drewdevault.com/blog/index.xml" />
+      <outline text="Xe Iaso" title="Xe Iaso" type="rss" xmlUrl="https://xeiaso.net/blog.rss" />
+      <outline text="Eli Bendersky" title="Eli Bendersky" type="rss" xmlUrl="https://eli.thegreenplace.net/feeds/all.atom.xml" />
+      <outline text="Bitfield (Go)" title="Bitfield (Go)" type="rss" xmlUrl="https://bitfieldconsulting.com/posts?format=rss" />
+      <outline text="Julia Evans" title="Julia Evans" type="rss" xmlUrl="https://jvns.ca/atom.xml" />
+      <outline text="matklad" title="matklad" type="rss" xmlUrl="https://matklad.github.io/feed.xml" />
+      <outline text="tonsky" title="tonsky" type="rss" xmlUrl="https://tonsky.me/atom.xml" />
+      <outline text="Russ Cox" title="Russ Cox" type="rss" xmlUrl="https://research.swtch.com/feed.atom" />
+      <outline text="Rob Pike" title="Rob Pike" type="rss" xmlUrl="https://commandcenter.blogspot.com/feeds/posts/default" />
+      <outline text="Steve Yegge" title="Steve Yegge" type="rss" xmlUrl="https://steve-yegge.medium.com/feed" />
+      <outline text="Go blog" title="Go blog" type="rss" xmlUrl="https://go.dev/blog/feed.atom" />
+      <outline text="Habr · Go" title="Habr · Go" type="rss" xmlUrl="https://habr.com/ru/rss/hubs/go/articles/top/weekly/?fl=ru" />
+    </outline>
+    <outline text="infra" title="infra">
+      <outline text="Marc Brooker" title="Marc Brooker" type="rss" xmlUrl="https://brooker.co.za/blog/rss.xml" />
+      <outline text="Jeff Geerling" title="Jeff Geerling" type="rss" xmlUrl="https://www.jeffgeerling.com/blog.xml" />
+      <outline text="Brendan Gregg" title="Brendan Gregg" type="rss" xmlUrl="https://www.brendangregg.com/blog/rss.xml" />
+      <outline text="Chips and Cheese" title="Chips and Cheese" type="rss" xmlUrl="https://chipsandcheese.com/feed/" />
+      <outline text="Cloudflare" title="Cloudflare" type="rss" xmlUrl="https://blog.cloudflare.com/rss/" />
+      <outline text="Tailscale" title="Tailscale" type="rss" xmlUrl="https://tailscale.com/blog/index.xml" />
+      <outline text="Fly.io" title="Fly.io" type="rss" xmlUrl="https://fly.io/blog/feed.xml" />
+      <outline text="Jepsen" title="Jepsen" type="rss" xmlUrl="https://jepsen.io/blog.rss" />
+      <outline text="Kubernetes blog" title="Kubernetes blog" type="rss" xmlUrl="https://kubernetes.io/feed.xml" />
+      <outline text="Home Assistant" title="Home Assistant" type="rss" xmlUrl="https://www.home-assistant.io/atom.xml" />
+      <outline text="LWN" title="LWN" type="rss" xmlUrl="https://lwn.net/headlines/rss" />
+      <outline text="Phoronix" title="Phoronix" type="rss" xmlUrl="https://www.phoronix.com/rss.php" />
+      <outline text="OpenNET" title="OpenNET" type="rss" xmlUrl="https://www.opennet.ru/opennews/opennews_all_utf.rss" />
+      <outline text="Habr · Kubernetes" title="Habr · Kubernetes" type="rss" xmlUrl="https://habr.com/ru/rss/hubs/kubernetes/articles/top/weekly/?fl=ru" />
+    </outline>
+    <outline text="research" title="research">
+      <outline text="Murat Demirbas" title="Murat Demirbas" type="rss" xmlUrl="http://muratbuffalo.blogspot.com/feeds/posts/default" />
+    </outline>
+    <outline text="world" title="world">
+      <outline text="Will Larson" title="Will Larson" type="rss" xmlUrl="https://lethain.com/feeds/" />
+      <outline text="lcamtuf" title="lcamtuf" type="rss" xmlUrl="https://lcamtuf.substack.com/feed" />
+      <outline text="Tim Bray" title="Tim Bray" type="rss" xmlUrl="https://www.tbray.org/ongoing/ongoing.atom" />
+      <outline text="Tildes ~comp" title="Tildes ~comp" type="rss" xmlUrl="https://tildes.net/~comp/topics.rss" />
+      <outline text="Илья Бирман" title="Илья Бирман" type="rss" xmlUrl="https://ilyabirman.ru/meanwhile/rss/" />
+    </outline>
+    <outline text="security" title="security">
+      <outline text="Project Zero" title="Project Zero" type="rss" xmlUrl="https://googleprojectzero.blogspot.com/feeds/posts/default" />
+      <outline text="Trail of Bits" title="Trail of Bits" type="rss" xmlUrl="https://blog.trailofbits.com/feed/" />
+      <outline text="tl;dr sec" title="tl;dr sec" type="rss" xmlUrl="https://rss.beehiiv.com/feeds/xgTKUmMmUm.xml" />
+      <outline text="Objective-See" title="Objective-See" type="rss" xmlUrl="https://objective-see.org/rss.xml" />
+      <outline text="oss-security" title="oss-security" type="rss" xmlUrl="https://seclists.org/rss/oss-sec.rss" />
+      <outline text="ntc.party" title="ntc.party" type="rss" xmlUrl="https://ntc.party/latest.rss" />
+      <outline text="Habr · ИБ" title="Habr · ИБ" type="rss" xmlUrl="https://habr.com/ru/rss/hubs/infosecurity/articles/top/weekly/?fl=ru" />
+    </outline>
+    <outline text="releases" title="releases">
+      <outline text="Argo CD" title="Argo CD" type="rss" xmlUrl="https://github.com/argoproj/argo-cd/releases.atom" />
+      <outline text="Envoy Gateway" title="Envoy Gateway" type="rss" xmlUrl="https://github.com/envoyproxy/gateway/releases.atom" />
+      <outline text="Crossplane" title="Crossplane" type="rss" xmlUrl="https://github.com/crossplane/crossplane/releases.atom" />
+      <outline text="Kubernetes" title="Kubernetes" type="rss" xmlUrl="https://github.com/kubernetes/kubernetes/releases.atom" />
+      <outline text="MetalLB" title="MetalLB" type="rss" xmlUrl="https://github.com/metallb/metallb/releases.atom" />
+      <outline text="Terragrunt" title="Terragrunt" type="rss" xmlUrl="https://github.com/gruntwork-io/terragrunt/releases.atom" />
+      <outline text="Terraform" title="Terraform" type="rss" xmlUrl="https://github.com/hashicorp/terraform/releases.atom" />
+      <outline text="Home Assistant" title="Home Assistant" type="rss" xmlUrl="https://github.com/home-assistant/core/releases.atom" />
+      <outline text="Zigbee2MQTT" title="Zigbee2MQTT" type="rss" xmlUrl="https://github.com/Koenkk/zigbee2mqtt/releases.atom" />
+      <outline text="sing-box" title="sing-box" type="rss" xmlUrl="https://github.com/SagerNet/sing-box/releases.atom" />
+      <outline text="Xray-core" title="Xray-core" type="rss" xmlUrl="https://github.com/XTLS/Xray-core/releases.atom" />
+      <outline text="AmneziaWG" title="AmneziaWG" type="rss" xmlUrl="https://github.com/amnezia-vpn/amneziawg-go/releases.atom" />
+      <outline text="vLLM" title="vLLM" type="rss" xmlUrl="https://github.com/vllm-project/vllm/releases.atom" />
+      <outline text="Ollama" title="Ollama" type="rss" xmlUrl="https://github.com/ollama/ollama/releases.atom" />
+      <outline text="Stalwart" title="Stalwart" type="rss" xmlUrl="https://github.com/stalwartlabs/stalwart/releases.atom" />
+      <outline text="Keycloak" title="Keycloak" type="rss" xmlUrl="https://github.com/keycloak/keycloak/releases.atom" />
+      <outline text="ClickHouse" title="ClickHouse" type="rss" xmlUrl="https://github.com/ClickHouse/ClickHouse/releases.atom" />
+      <outline text="Claude Code" title="Claude Code" type="rss" xmlUrl="https://github.com/anthropics/claude-code/releases.atom" />
+      <outline text="Go" title="Go" type="rss" xmlUrl="https://github.com/golang/go/tags.atom" />
+      <outline text="RouterOS" title="RouterOS" type="rss" xmlUrl="https://mikrotik.com/current.rss" />
+      <outline text="Proxmox" title="Proxmox" type="rss" xmlUrl="https://forum.proxmox.com/forums/announcements.7/index.rss" />
+    </outline>
+  </body>
+</opml>

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { renderToString } from "solid-js/web";
 import type {
-  AdminPageModel, FeedPageModel, LibraryPageModel, LoginPageModel, ReaderPairPageModel, ReaderPreferencesPageModel,
+  AdminPageModel, DigestsPageModel, FeedPageModel, LibraryPageModel, LoginPageModel, ReaderPairPageModel, ReaderPreferencesPageModel,
   ReaderSettingsPageModel, SourcesPageModel, StoryPageModel,
   RenderRequest, RenderResponse
 } from "../generated/render-contract";
@@ -15,6 +15,8 @@ import { Story } from "./pages/Story";
 import { ReaderPreferences } from "./pages/ReaderPreferences";
 import { Library } from "./pages/Library";
 import { Sources } from "./pages/Sources";
+import { Digests } from "./pages/Digests";
+import { ReaderDigests, type ReaderDigestsModel } from "./pages/ReaderDigests";
 
 function render(request: RenderRequest): RenderResponse {
   if (request.version !== 1) {
@@ -60,6 +62,16 @@ function render(request: RenderRequest): RenderResponse {
       hydrationState: page
     };
   }
+  if (request.template === "modern-digests" && request.mode === "modern") {
+    const page = request.props as DigestsPageModel;
+    return {
+      version: 1,
+      status: 200,
+      headHtml: `<title>${escapeHtml(page.title)}</title>`,
+      bodyHtml: renderToString(() => <Digests page={page} />, { renderId: request.renderId }),
+      hydrationState: page
+    };
+  }
   if (request.template === "modern-story" && request.mode === "modern") {
     const page = request.props as StoryPageModel;
     return {
@@ -88,6 +100,16 @@ function render(request: RenderRequest): RenderResponse {
       status: 200,
       headHtml: `<title>${escapeHtml(page.title)}</title>`,
       bodyHtml: renderToString(() => <ReaderFeed page={page} csrfToken={csrfToken} />, { renderId: request.renderId }),
+      hydrationState: null
+    };
+  }
+  if (request.template === "reader-digests" && request.mode === "reader") {
+    const page = request.props as ReaderDigestsModel;
+    const csrfToken = request.csrfToken;
+    return {
+      version: 1, status: 200,
+      headHtml: `<title>${escapeHtml(page.title)}</title>`,
+      bodyHtml: renderToString(() => <ReaderDigests page={page} csrfToken={csrfToken} />, { renderId: request.renderId }),
       hydrationState: null
     };
   }

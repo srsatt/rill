@@ -1,0 +1,520 @@
+{
+  "model": "gpt-6-luna",
+  "cutoff": 0.9,
+  "results": [
+    {
+      "id": "Mitchell Hashimoto-2",
+      "source": "Mitchell Hashimoto",
+      "sha256": "263109a906c898bc3d1c44c8e00b07def1591ad4ac4c0d86e8abaa0321a10467",
+      "status": "ok",
+      "exclusion_probability": 0.02,
+      "input_tokens": 1434
+    },
+    {
+      "id": "Mitchell Hashimoto-4",
+      "source": "Mitchell Hashimoto",
+      "sha256": "77345a36441f08796216abb1dca6797f39e036631152b7cb970cae366a58cc5c",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1427
+    },
+    {
+      "id": "Mitchell Hashimoto-5",
+      "source": "Mitchell Hashimoto",
+      "sha256": "e38ac72b502fc2793a01c88e5d0ec2f023d8e2b53693bae32eb2b80b9dd87d61",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1436
+    },
+    {
+      "id": "Mitchell Hashimoto-6",
+      "source": "Mitchell Hashimoto",
+      "sha256": "dd33f209ad79ed1c3a814e1e2448538d12857e92287f15a76afc8c4703f35bc6",
+      "status": "ok",
+      "exclusion_probability": 0.01,
+      "input_tokens": 1429
+    },
+    {
+      "id": "Mitchell Hashimoto-7",
+      "source": "Mitchell Hashimoto",
+      "sha256": "ffa2595f30f430912c2607bcba7fc33347fe0953046aca0ea3ccec793910ad71",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1437
+    },
+    {
+      "id": "Mitchell Hashimoto-8",
+      "source": "Mitchell Hashimoto",
+      "sha256": "15e8137e18469ba0541a166f945e76834476d5b414f557901d0f7c9e9da71fc2",
+      "status": "ok",
+      "exclusion_probability": 0.39,
+      "input_tokens": 1427
+    },
+    {
+      "id": "Mitchell Hashimoto-9",
+      "source": "Mitchell Hashimoto",
+      "sha256": "72c005cad4ed201f40f3fcfdbae781b0792c809979ac817da88974ca8690f3b9",
+      "status": "ok",
+      "exclusion_probability": 0.01,
+      "input_tokens": 1427
+    },
+    {
+      "id": "Mitchell Hashimoto-10",
+      "source": "Mitchell Hashimoto",
+      "sha256": "063ad5c6f0cd0cfa81bd1de4fb8a4c4bf883806f1729aaba04214946b4db3dbc",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1435
+    },
+    {
+      "id": "Mitchell Hashimoto-11",
+      "source": "Mitchell Hashimoto",
+      "sha256": "547d1ef9586473ac92037a4cc88d095222dc70968c36b5bb9ad0255f06391a86",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1433
+    },
+    {
+      "id": "Mitchell Hashimoto-12",
+      "source": "Mitchell Hashimoto",
+      "sha256": "454679cc1cb7447476d8768fa026567fbceaff9fce312b574b5c36a3cffc2dec",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1430
+    },
+    {
+      "id": "Marc Brooker-1",
+      "source": "Marc Brooker",
+      "sha256": "7a0c24b40a373071b7ba2ba038868babd26535dc5bf82fee94459df4d08fdeac",
+      "status": "ok",
+      "exclusion_probability": 0.01,
+      "input_tokens": 1567
+    },
+    {
+      "id": "Marc Brooker-2",
+      "source": "Marc Brooker",
+      "sha256": "556072e1925879de8087dbca2366b0feb26a4a92d369d620e4500edcd262fce8",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1562
+    },
+    {
+      "id": "Marc Brooker-3",
+      "source": "Marc Brooker",
+      "sha256": "2906114a507f5c361ce06f95bbb7602f4e1199e5d42179e3f1d208a00b419951",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1568
+    },
+    {
+      "id": "Marc Brooker-4",
+      "source": "Marc Brooker",
+      "sha256": "19c80c6386d48561a4a5c9b74339e761e82c527a59b4c38143ea65ccc56ff5f3",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1585
+    },
+    {
+      "id": "Marc Brooker-6",
+      "source": "Marc Brooker",
+      "sha256": "6bf2829e2af5851658a564a8e2274b718d5da2724ad355f4960df0b5a0398ebb",
+      "status": "ok",
+      "exclusion_probability": 0.01,
+      "input_tokens": 1577
+    },
+    {
+      "id": "Marc Brooker-7",
+      "source": "Marc Brooker",
+      "sha256": "77c9cfd6690cb39ac6bda7874c6ac1f01ab2a0f6596deb0f17ab887d3870f96e",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1592
+    },
+    {
+      "id": "Marc Brooker-9",
+      "source": "Marc Brooker",
+      "sha256": "1a2fb437615d4d7296938d0c01bb0d5fe44cf5ae62b5fff730fdab21221409f9",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1587
+    },
+    {
+      "id": "Marc Brooker-10",
+      "source": "Marc Brooker",
+      "sha256": "b5453bb04b0ec7524352b23484520711ae6f7d7ce2a388671fcc3aaf70881b88",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1578
+    },
+    {
+      "id": "Marc Brooker-11",
+      "source": "Marc Brooker",
+      "sha256": "915eac73d375666fb7550e9cf4148bbce9d2dc4e310cf38465f462f792a9dd80",
+      "status": "ok",
+      "exclusion_probability": 0.02,
+      "input_tokens": 1533
+    },
+    {
+      "id": "Marc Brooker-12",
+      "source": "Marc Brooker",
+      "sha256": "bd0335e989c215155b8c915ee0519bf1a360947b53b378906e71f91bb2007e60",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1575
+    },
+    {
+      "id": "Charity Majors-1",
+      "source": "Charity Majors",
+      "sha256": "de138cd03cde64eef8f54ec06712a908b43cd25ffe5eada33e167facd45d1647",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1466
+    },
+    {
+      "id": "Charity Majors-2",
+      "source": "Charity Majors",
+      "sha256": "8ea1caf085747af0d17b2764d60e1c1806a215c1d34bcd0cdea0c1ecdb34fba4",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1454
+    },
+    {
+      "id": "Charity Majors-3",
+      "source": "Charity Majors",
+      "sha256": "6223238e874851a3d6e886e351ba836b95450ce2af7ebe77cc997e17f17518da",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1448
+    },
+    {
+      "id": "Charity Majors-4",
+      "source": "Charity Majors",
+      "sha256": "c031ad53201fa4ba1d4af17378073cf0ca3573f92a02aa7e8d58b25347454d36",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1487
+    },
+    {
+      "id": "Charity Majors-5",
+      "source": "Charity Majors",
+      "sha256": "96b9996685f4d7ef37ea8e46873629bce7f2a1fbd322e4047b3c3100f8a0316c",
+      "status": "ok",
+      "exclusion_probability": 0.01,
+      "input_tokens": 1454
+    },
+    {
+      "id": "Charity Majors-6",
+      "source": "Charity Majors",
+      "sha256": "ba1a7c531436eabadbbc4de87bf3aebb8f71f0a314379ccaae207bd477703f6b",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1450
+    },
+    {
+      "id": "Charity Majors-7",
+      "source": "Charity Majors",
+      "sha256": "5397c779092ab47a67984c1d49d403f76b60ce1f02732b9d691776d94d77bc02",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1456
+    },
+    {
+      "id": "Charity Majors-8",
+      "source": "Charity Majors",
+      "sha256": "06ca10d68d4d10d1a7117f58c742dbe8ed5e99d7f8dfca38e5110b124afd4f3c",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1479
+    },
+    {
+      "id": "Charity Majors-9",
+      "source": "Charity Majors",
+      "sha256": "cdde5000953643bd26cdd2bfd0903ce7a8effb955c88cc7b8c838df65afea855",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1460
+    },
+    {
+      "id": "Charity Majors-10",
+      "source": "Charity Majors",
+      "sha256": "26ac4cdce6c94a3eb89be58b96af58e895ea2312572e493ad48be41f449ccd3d",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1477
+    },
+    {
+      "id": "Charity Majors-11",
+      "source": "Charity Majors",
+      "sha256": "bf29d5d8bd2e28d3c2ff52b8ae02ac7969ab1d83c1ca645e9ac1117d4cb466df",
+      "status": "ok",
+      "exclusion_probability": 0.03,
+      "input_tokens": 1476
+    },
+    {
+      "id": "Charity Majors-12",
+      "source": "Charity Majors",
+      "sha256": "9bf0438f7fa34a0d405f32ea5a3b42165315ff7f6f0c4bf4bf60291f89f5165e",
+      "status": "ok",
+      "exclusion_probability": 0.07,
+      "input_tokens": 1466
+    },
+    {
+      "id": "Eli Bendersky-1",
+      "source": "Eli Bendersky",
+      "sha256": "338e8082274965b22dd8d5bd81921830f5aa6ac58e3a1ca11308fea5e9c4fee4",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1498
+    },
+    {
+      "id": "Eli Bendersky-2",
+      "source": "Eli Bendersky",
+      "sha256": "679cc85f53c13a57b35ab23686a227704b45cb8d1d75d0207f6a3ee1e0ac801d",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1490
+    },
+    {
+      "id": "Eli Bendersky-3",
+      "source": "Eli Bendersky",
+      "sha256": "9af861ef2971378471a77768971d8aa30fc09e814dd91bcaf112a18f4627238a",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1490
+    },
+    {
+      "id": "Eli Bendersky-4",
+      "source": "Eli Bendersky",
+      "sha256": "9d4e7aec83c772e1fcfa2fe923f2beba3df9631efa268707e0402748dd304873",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1488
+    },
+    {
+      "id": "Eli Bendersky-5",
+      "source": "Eli Bendersky",
+      "sha256": "5b8f39db427bb8269519fb9b0ae340f1da392482ea8d392f24b65347860f38c2",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1497
+    },
+    {
+      "id": "Russ Cox-1",
+      "source": "Russ Cox",
+      "sha256": "e6452aba46fb2d321ae0157dce060ceff744ad02e8255ae9a5f7ab1122f084a6",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1451
+    },
+    {
+      "id": "Russ Cox-2",
+      "source": "Russ Cox",
+      "sha256": "d8e05fb35ba1157c1f4fdbafe031c081c2330a123eee989ff9241497b63c11ac",
+      "status": "ok",
+      "exclusion_probability": 0.01,
+      "input_tokens": 1453
+    },
+    {
+      "id": "Russ Cox-3",
+      "source": "Russ Cox",
+      "sha256": "3ba04dce3f673e5cb8a4c7b649053902ff3b379e692e6692de0ace0c9e596826",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1452
+    },
+    {
+      "id": "Russ Cox-4",
+      "source": "Russ Cox",
+      "sha256": "8bf16244fcfe4b49a78d03bfdc9f665f0c15fb0ae563e7b93c58aa944ed78e78",
+      "status": "ok",
+      "exclusion_probability": 0.07,
+      "input_tokens": 1428
+    },
+    {
+      "id": "Russ Cox-5",
+      "source": "Russ Cox",
+      "sha256": "383b56345039feec64fe4d002f318a218243fc580850ae9c6baf20b8c94b3ef1",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1443
+    },
+    {
+      "id": "Russ Cox-6",
+      "source": "Russ Cox",
+      "sha256": "ae4a8c37af8d0e147b5d4d8718b4fbdb65930a9f38c70d14f99bb5e90d1482f0",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1455
+    },
+    {
+      "id": "Russ Cox-7",
+      "source": "Russ Cox",
+      "sha256": "593b418027570e885d341470c9653a8284d3496f1e48ecb7702c809abe9318a7",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1440
+    },
+    {
+      "id": "Russ Cox-8",
+      "source": "Russ Cox",
+      "sha256": "a1b2db7fc21e159a62b48385fa49e4ecfb39db54ee7c151ef4e5121c06c007fb",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1451
+    },
+    {
+      "id": "Russ Cox-9",
+      "source": "Russ Cox",
+      "sha256": "c942bd627e3dd90dd32043bbb9978028e402725ed63d8057648e1e4fa7db0ca6",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1438
+    },
+    {
+      "id": "Russ Cox-10",
+      "source": "Russ Cox",
+      "sha256": "ce3b67110994e37e9c68f6bcaa0b8d29489867cdebe2c51200fccd9f2a1a7771",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1440
+    },
+    {
+      "id": "Russ Cox-11",
+      "source": "Russ Cox",
+      "sha256": "69e07b44328f137ef61bce15e78f4deb53ea495f1be6282477b5f3a6971ea22d",
+      "status": "ok",
+      "exclusion_probability": 0.01,
+      "input_tokens": 1447
+    },
+    {
+      "id": "Russ Cox-12",
+      "source": "Russ Cox",
+      "sha256": "cd84e827d718fd0506a0b1c6b6fcbd6b504a16a45bddf9cf34928e80a0505875",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1453
+    },
+    {
+      "id": "Rob Pike-1",
+      "source": "Rob Pike",
+      "sha256": "997692e10d96e1e775e5af96aa565eb94e8d625a411adcd7d47a4be8a359ae62",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1559
+    },
+    {
+      "id": "Rob Pike-3",
+      "source": "Rob Pike",
+      "sha256": "a94fb6ed5274b6960cbf1e13541d9b2e5de547fae4b286e992c456555add066f",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1586
+    },
+    {
+      "id": "Rob Pike-4",
+      "source": "Rob Pike",
+      "sha256": "6f2f161c3f46f4c0ebc4f26461776cb0d14fe3875497d6801a0e01763fb66b1c",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1575
+    },
+    {
+      "id": "Rob Pike-5",
+      "source": "Rob Pike",
+      "sha256": "4021795b78c767bdaf0974fbec41bdb4bedb091c808dc27a4f51b26acecdaa0a",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1566
+    },
+    {
+      "id": "Rob Pike-6",
+      "source": "Rob Pike",
+      "sha256": "168f8b7b5bec87ee9effd8c0d49924da99ed7d1ab055b09d4afef6519dd15106",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1562
+    },
+    {
+      "id": "Rob Pike-7",
+      "source": "Rob Pike",
+      "sha256": "a2490785019911ff399f7df367146438b502afd434d77c65cd859752361433fb",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1581
+    },
+    {
+      "id": "Rob Pike-8",
+      "source": "Rob Pike",
+      "sha256": "ddf7e59c479a6e15ac50cb544a70bbca8b294162ff7cb0622184bfb14696aa8d",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1583
+    },
+    {
+      "id": "Rob Pike-9",
+      "source": "Rob Pike",
+      "sha256": "2bb822a420c78685a1f00198f6d5ecff880272caaf0f3a410773cf7c74000b47",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1580
+    },
+    {
+      "id": "Rob Pike-10",
+      "source": "Rob Pike",
+      "sha256": "2c0cf54c3caae55484b40bb00119d1894ad0d750d70a196cc933d616dcd35211",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1581
+    },
+    {
+      "id": "Rob Pike-11",
+      "source": "Rob Pike",
+      "sha256": "3369630c0083c36b22572b1ca876a98ca12bb9da9ace7f210ca073b50c08c616",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1550
+    },
+    {
+      "id": "Rob Pike-12",
+      "source": "Rob Pike",
+      "sha256": "c88103dbfff953684eabbd0b77ea174baba6629838ccfb3bb1ae333feeb5d7fa",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1554
+    },
+    {
+      "id": "Jepsen-5",
+      "source": "Jepsen",
+      "sha256": "432b550d490b0ca41a4bd845163c595032123a8a8d0295b1615cbfeb114900bb",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1428
+    },
+    {
+      "id": "Jepsen-6",
+      "source": "Jepsen",
+      "sha256": "25674f682fbed1b1ef1e45008fcb5322c613896a29fadecf9e655757fcaadfcd",
+      "status": "ok",
+      "exclusion_probability": 0.05,
+      "input_tokens": 1432
+    },
+    {
+      "id": "Jepsen-10",
+      "source": "Jepsen",
+      "sha256": "886058f0d4774e804f71323e01d69df0810b930351f666f1012fee0988412a4f",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1429
+    },
+    {
+      "id": "Jepsen-11",
+      "source": "Jepsen",
+      "sha256": "709d19a23964933e8529006c2aa65b9d21c15a88d4e723df791d183747ee76a7",
+      "status": "ok",
+      "exclusion_probability": 0,
+      "input_tokens": 1431
+    }
+  ],
+  "evaluated_on": "2026-12-05",
+  "expected_exclude": false
+}

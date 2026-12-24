@@ -30,7 +30,12 @@ fn normalize_feed_item(
     visibility_scope: &str,
 ) -> Result<Option<NormalizedDocument>, IngestionError> {
     let title = item.title.as_deref().unwrap_or_default().trim();
-    let body = clean_content_text(item.body_text.as_deref().unwrap_or_default());
+    let text = item.body_text.as_deref().unwrap_or_default();
+    let body = if item.body_html.is_none() {
+        rill_extraction::clean_plain_text(text).to_owned()
+    } else {
+        clean_content_text(text)
+    };
     if title.is_empty() && body.is_empty() {
         return Ok(None);
     }

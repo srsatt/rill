@@ -161,6 +161,7 @@ impl AuthService {
         let table = match kind {
             SessionKind::Browser => "sessions",
             SessionKind::Reader => "device_sessions",
+            SessionKind::ApiToken => return Err(AuthError::Forbidden),
         };
         let sql = format!(
             "SELECT s.id, u.id, u.username, u.email, u.role, u.disabled\n\
@@ -189,6 +190,7 @@ impl AuthService {
         let table = match principal.kind {
             SessionKind::Browser => "sessions",
             SessionKind::Reader => "device_sessions",
+            SessionKind::ApiToken => return Err(AuthError::Forbidden),
         };
         let connection = self.pool.connection()?;
         let stored: Option<Vec<u8>> = connection

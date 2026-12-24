@@ -80,6 +80,13 @@ impl IngestionJobHandler {
 impl IngestionJobHandler {
     async fn handle_job(&self, job: &Job) -> Result<(), JobFailure> {
         match job.kind {
+            JobKind::GenerateDigest => {
+                let payload: rill_intelligence::DigestJobPayload = decode(job)?;
+                self.intelligence
+                    .generate_digest(&payload)
+                    .await
+                    .map_err(failure)
+            }
             JobKind::PollSource | JobKind::ParseEmail => {
                 let payload: PollSourcePayload = decode(job)?;
                 if !self
@@ -203,6 +210,9 @@ impl IngestionJobHandler {
             }
             JobKind::GenerateSummary => {
                 let payload: DocumentJobPayload = decode(job)?;
+                if let Some(user) = job.payload.get("presentationUser").and_then(serde_json::Value::as_str) {
+                    return self.intelligence.refresh_presentation(&payload.document_id, user).await.map_err(failure);
+                }
                 self.intelligence
                     .process_summary(&payload.document_id)
                     .await

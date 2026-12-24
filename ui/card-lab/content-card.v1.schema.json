@@ -1,0 +1,313 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:rill:content-card:1",
+  "title": "Rill content card v1",
+  "description": "Choose exactly one presentation for the main subject of a single source item. Use only supported facts. Rill supplies provenance, links, media permissions and actions separately. When uncertain, use text.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "card"
+  ],
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "card": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/entity"
+        },
+        {
+          "$ref": "#/$defs/text"
+        },
+        {
+          "$ref": "#/$defs/markdown"
+        },
+        {
+          "$ref": "#/$defs/bilingual"
+        },
+        {
+          "$ref": "#/$defs/image"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "entity": {
+      "description": "A reusable thing, such as a project, package, model or dataset. A tutorial about the thing is an article.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "name",
+        "category",
+        "description"
+      ],
+      "properties": {
+        "kind": {
+          "const": "entity"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "\\S",
+          "description": "The entity's canonical display name."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 44,
+          "pattern": "\\S",
+          "description": "A short noun such as Package or Speech model."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 480,
+          "pattern": "\\S",
+          "description": "What it does and who it helps."
+        },
+        "facts": {
+          "description": "For repositories, prioritize primary language, stars, forks and license when present. Never estimate missing counts.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": {
+            "$ref": "#/$defs/fact"
+          }
+        },
+        "markdown": {
+          "$ref": "#/$defs/markdown/properties/markdown",
+          "description": "Optional full details from the source, such as setup, examples or limitations. Do not repeat the description or invent commands."
+        }
+      }
+    },
+    "fact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "value"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "\\S",
+          "description": "A comparable attribute, such as License."
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "\\S",
+          "description": "A value supported by the input, with units where relevant."
+        }
+      }
+    },
+    "text": {
+      "description": "A complete short item or plain text fallback. Preserve paragraphs and avoid repeating the first line as a title.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "text"
+      ],
+      "properties": {
+        "kind": {
+          "const": "text"
+        },
+        "title": {
+          "$ref": "#/$defs/title"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12000,
+          "pattern": "\\S",
+          "description": "Plain text, without markup."
+        }
+      }
+    },
+    "markdown": {
+      "description": "A structured article with sections, lists or code. Use fenced code blocks with a language identifier. No raw HTML, components, embedded media or executable MDX.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "title",
+        "markdown"
+      ],
+      "properties": {
+        "kind": {
+          "const": "markdown"
+        },
+        "title": {
+          "$ref": "#/$defs/title"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 480,
+          "pattern": "\\S",
+          "description": "A short, standalone introduction."
+        },
+        "markdown": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48000,
+          "pattern": "\\S",
+          "description": "Markdown body. Omit the title and summary from the body."
+        }
+      }
+    },
+    "bilingual": {
+      "description": "Only when translation is requested. Preserve the source sentence and provide contextual word translations.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "sourceLanguage",
+        "targetLanguage",
+        "sentences"
+      ],
+      "properties": {
+        "kind": {
+          "const": "bilingual"
+        },
+        "title": {
+          "$ref": "#/$defs/title"
+        },
+        "sourceLanguage": {
+          "$ref": "#/$defs/language"
+        },
+        "targetLanguage": {
+          "$ref": "#/$defs/language"
+        },
+        "sentences": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 80,
+          "items": {
+            "$ref": "#/$defs/sentence"
+          }
+        }
+      }
+    },
+    "sentence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "original",
+        "translation",
+        "words"
+      ],
+      "properties": {
+        "original": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 800,
+          "pattern": "\\S",
+          "description": "Exact sentence including punctuation."
+        },
+        "translation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200,
+          "pattern": "\\S",
+          "description": "Natural translation of this sentence."
+        },
+        "words": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 120,
+          "items": {
+            "$ref": "#/$defs/word"
+          }
+        }
+      }
+    },
+    "word": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "translation"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 90,
+          "pattern": "\\S",
+          "description": "Exact word as it appears in the source sentence, in order. Include repeated words separately."
+        },
+        "translation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150,
+          "pattern": "\\S",
+          "description": "Meaning in this sentence."
+        },
+        "lemma": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 90,
+          "pattern": "\\S",
+          "description": "Dictionary form if useful."
+        }
+      }
+    },
+    "language": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$",
+      "description": "Short language tag such as de, en or pt-BR."
+    },
+    "image": {
+      "description": "An image-led post. Use only an asset ID supplied with the item and an accurate description from the input.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "assetId",
+        "alt",
+        "text"
+      ],
+      "properties": {
+        "kind": {
+          "const": "image"
+        },
+        "assetId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "description": "Identifier from the allowed attachments for this item. Never a URL."
+        },
+        "alt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 360,
+          "pattern": "\\S",
+          "description": "Describe the visible information without repeating the caption."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "pattern": "\\S",
+          "description": "Caption or accompanying post."
+        }
+      }
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 180,
+      "pattern": "\\S",
+      "description": "The headline of this story."
+    }
+  }
+}

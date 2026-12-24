@@ -6,6 +6,18 @@ async fn render_page(
     csrf_token: &str,
     hydrate: bool,
 ) -> Response {
+    render_page_with_theme(state, template, mode, props, csrf_token, hydrate, false).await
+}
+
+async fn render_page_with_theme(
+    state: AppState,
+    template: &'static str,
+    mode: RenderMode,
+    props: impl Serialize,
+    csrf_token: &str,
+    hydrate: bool,
+    dark: bool,
+) -> Response {
     let render_id = format!("r{}-", Uuid::new_v4().simple());
     let props = match serde_json::to_value(props) {
         Ok(props) => props,
@@ -44,6 +56,7 @@ async fn render_page(
                 &assets,
                 hydrate,
                 state.dev_reload,
+                dark,
             )
         }
         Ok(Err(failure)) => {
@@ -65,6 +78,7 @@ fn document_response(
     assets: &BrowserAssets,
     hydrate: bool,
     dev_reload: bool,
+    dark: bool,
 ) -> Response {
     let status = StatusCode::from_u16(rendered.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     let hydration = match serde_json::to_string(&rendered.hydration_state) {
@@ -79,7 +93,9 @@ fn document_response(
         .iter()
         .map(|path| format!(r#"<link rel="stylesheet" href="/static/{path}">"#))
         .collect::<String>();
-    let styles = format!(r#"<link rel="icon" href="/static/favicon.svg">{styles}"#);
+    let styles = format!(r#"<link rel="icon" href="/static/favicon.svg"><link rel="apple-touch-icon" href="/static/rill-180.png"><link rel="manifest" href="/static/manifest.webmanifest"><link rel="stylesheet" href="/static/oat.min.css">{styles}"#);
+    let theme = if hydrate { r#"<meta name="color-scheme" content="light"><script src="/static/theme-init.js"></script>"# } else { "" };
+    let agentation = if hydrate && agentation_development_enabled() { r#"<meta name="rill-agentation" content="enabled">"# } else { "" };
     let client = if hydrate {
         format!(
             r#"<script src="/static/hydration.js"></script><script id="rill-hydration" type="application/json">{hydration}</script><script type="module" src="/static/{}"></script>{}"#,
@@ -89,8 +105,9 @@ fn document_response(
     } else {
         String::new()
     };
+    let theme_class = if dark { r#" class="dark""# } else { "" };
     let document = format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">{styles}{}</head><body><div id=\"rill-root\" data-render-id=\"{render_id}\">{}</div>{client}</body></html>",
+        "<!doctype html><html lang=\"en\"{theme_class}><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">{theme}{agentation}{styles}{}</head><body><div id=\"rill-root\" data-render-id=\"{render_id}\">{}</div>{client}</body></html>",
         rendered.head_html, rendered.body_html,
     );
     html_response(status, document)
@@ -237,12 +254,18 @@ async fn request_correlation(
     response
 }
 
+fn agentation_development_enabled() -> bool {
+    cfg!(debug_assertions) && env::var_os("RILL_DEV_RELOAD").is_some_and(|value| value == "1")
+}
+
 async fn security_headers(mut response: Response) -> Response {
     let headers = response.headers_mut();
-    headers.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static("default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"),
-    );
+    if !agentation_development_enabled() {
+        headers.insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("default-src 'self'; img-src 'self' https:; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"),
+        );
+    }
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),

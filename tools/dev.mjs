@@ -1,11 +1,18 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, watch } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, watch } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseEnv } from "node:util";
 
 const root = new URL("..", import.meta.url).pathname;
+let dotenv = {};
+try { dotenv = parseEnv(readFileSync(join(root, ".env"), "utf8")); }
+catch (error) { if (error.code !== "ENOENT") throw error; }
+const llmUrl = process.env.LLM_URL ?? dotenv.LLM_URL;
+const llmKey = process.env.LLM_KEY ?? dotenv.LLM_KEY;
 const temporary = mkdtempSync(join(tmpdir(), "rill-dev-"));
 const database = process.env.RILL_DEV_DATABASE_PATH ?? join(temporary, "rill.db");
+const existingDatabase = existsSync(database);
 const env = {
   ...process.env,
   RILL_DATABASE_PATH: database,
@@ -17,6 +24,17 @@ const env = {
   RILL_ADMIN_PASSWORD: process.env.RILL_ADMIN_PASSWORD ?? "rill-development-password",
   RILL_DEV_RELOAD: "1",
 };
+if (llmUrl && llmKey) {
+  const url = new URL(llmUrl);
+  if (url.username || url.password || url.search || url.hash) throw new Error("LLM_URL must not contain credentials, query, or fragment");
+  if (url.pathname === "/") url.pathname = "/v1/";
+  else if (!url.pathname.endsWith("/")) url.pathname += "/";
+  env.LLM_KEY = llmKey;
+  env.RILL_RANKING_URL = url.href;
+  env.RILL_SUMMARY_URL = url.href;
+  env.RILL_RANKING_MODEL = process.env.RILL_RANKING_MODEL ?? dotenv.RILL_RANKING_MODEL ?? "openai/gpt-6-luna";
+  env.RILL_SUMMARY_MODEL = process.env.RILL_SUMMARY_MODEL ?? dotenv.RILL_SUMMARY_MODEL ?? "openai/gpt-6.1-terra";
+}
 
 function run(program, args) {
   const result = spawnSync(program, args, { cwd: root, env, stdio: "inherit" });
@@ -28,10 +46,9 @@ function buildUi() {
 }
 
 buildUi();
-run("cargo", ["run", "-p", "rill", "--", "--config", "config/development.toml", "admin", "create", "--username", "admin"]);
+if (!existingDatabase) run("cargo", ["run", "-p", "rill", "--", "--config", "config/development.toml", "admin", "create", "--username", "admin"]);
 
 const fixture = spawn("node", ["tools/fixture-server.mjs"], { cwd: root, env, stdio: "inherit" });
-run("cargo", ["run", "-p", "rill", "--", "--config", "config/development.toml", "dev-seed", "--user", "admin"]);
 let server;
 let rebuilding = false;
 let queuedUi = false;

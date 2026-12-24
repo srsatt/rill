@@ -2,7 +2,7 @@
 
 ## Streams
 
-Every user has stable Home and All streams. Create and reorder more streams in
+All shows every visible story. Create and reorder more streams in
 the Streams settings tab or through `POST /api/v1/streams`.
 Filters can include/exclude source, curator, publisher, enriched topic tags, language, text, age,
 coverage, read, and Favorite state. An optional semantic description receives a
@@ -10,8 +10,10 @@ local embedding; an optional ranking instruction is passed only to a configured
 recommendation provider. Provider failure leaves the local scored/diversified
 feed usable.
 
-Experience settings can make subject streams exclusive by user order; Home and
-All remain complete. AI-free mode shows raw excerpts, hides generated topics,
+The first matching subject stream wins. Reorder streams to change priority.
+A stream’s AI summary instructions apply across sources alongside the account
+and source instructions. They affect the reader’s summary in All and in the
+topic feed. Published scheduled editions keep their original summaries. AI-free mode shows raw excerpts, hides generated topics,
 and uses deterministic freshness ranking for that user.
 
 ## Reader pairing

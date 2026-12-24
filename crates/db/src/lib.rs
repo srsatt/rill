@@ -14,66 +14,11 @@ use sha2::{Digest, Sha256};
 use thiserror::Error;
 
 const MIGRATIONS: &[(i64, &str)] = &[
-    (1, include_str!("../../../migrations/0001_initial.sql")),
-    (
-        2,
-        include_str!("../../../migrations/0002_collection_context.sql"),
-    ),
-    (3, include_str!("../../../migrations/0003_intelligence.sql")),
-    (4, include_str!("../../../migrations/0004_telegram.sql")),
-    (5, include_str!("../../../migrations/0005_plugins.sql")),
-    (
-        6,
-        include_str!("../../../migrations/0006_collection_controls.sql"),
-    ),
-    (
-        7,
-        include_str!("../../../migrations/0007_source_item_state.sql"),
-    ),
-    (
-        8,
-        include_str!("../../../migrations/0008_telegram_web_and_settings.sql"),
-    ),
-    (
-        9,
-        include_str!("../../../migrations/0009_subscriber_source_isolation.sql"),
-    ),
-    (
-        10,
-        include_str!("../../../migrations/0010_document_topics.sql"),
-    ),
-    (
-        11,
-        include_str!("../../../migrations/0011_user_product_state.sql"),
-    ),
-    (
-        12,
-        include_str!("../../../migrations/0012_preference_models.sql"),
-    ),
-    (
-        13,
-        include_str!("../../../migrations/0013_document_links.sql"),
-    ),
-    (
-        14,
-        include_str!("../../../migrations/0014_user_preferences_and_cluster_repair.sql"),
-    ),
-    (
-        15,
-        include_str!("../../../migrations/0015_typography_and_stream_order.sql"),
-    ),
-    (
-        16,
-        include_str!("../../../migrations/0016_source_processing.sql"),
-    ),
-    (
-        17,
-        include_str!("../../../migrations/0017_remove_home_stream.sql"),
-    ),
-    (
-        18,
-        include_str!("../../../migrations/0018_user_processing_presentations.sql"),
-    ),
+    (1, include_str!("../../../migrations/0001_schema.sql")),
+    (2, include_str!("../../../migrations/0002_source_digests.sql")),
+    (3, include_str!("../../../migrations/0003_digest_delivery.sql")),
+    (4, include_str!("../../../migrations/0004_topic_reading.sql")),
+    (5, include_str!("../../../migrations/0005_content_cards.sql")),
 ];
 
 #[derive(Debug, Error)]
@@ -318,59 +263,88 @@ mod tests {
     }
 
     #[test]
-    fn migration_removes_home_stream_and_its_loose_references() {
-        let connection = Connection::open_in_memory().unwrap();
-        connection
-            .execute_batch("PRAGMA foreign_keys = ON;")
+    fn latest_entity_embedding_lookup_uses_targeted_index() {
+        let pool = DbPool::open_in_memory().unwrap();
+        let connection = pool.connection().unwrap();
+        let mut statement = connection
+            .prepare(
+                "EXPLAIN QUERY PLAN
+                 SELECT latest.id FROM embedding_records latest
+                 WHERE latest.entity_type='document' AND latest.entity_id='document'
+                   AND latest.provider='local' AND latest.model='hash'
+                   AND latest.model_version='1'
+                 ORDER BY latest.created_at DESC LIMIT 1",
+            )
             .unwrap();
-        for (_, migration) in &MIGRATIONS[..16] {
-            connection.execute_batch(migration).unwrap();
-        }
+        let details = statement
+            .query_map([], |row| row.get::<_, String>(3))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap();
+
+        assert!(
+            details
+                .iter()
+                .any(|detail| detail.contains("embedding_records_entity_latest")),
+            "latest embedding lookup did not use targeted index: {details:?}"
+        );
+        assert!(
+            details
+                .iter()
+                .all(|detail| !detail.contains("USE TEMP B-TREE FOR ORDER BY")),
+            "latest embedding lookup still sorts explicitly: {details:?}"
+        );
+    }
+
+    #[test]
+    fn baseline_initializes_an_empty_database_once() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        migrate(&mut connection).unwrap();
+        migrate(&mut connection).unwrap();
+
+        let state: (i64, i64, i64, i64) = connection
+            .query_row(
+                "SELECT (SELECT count(*) FROM _rill_migrations),
+                        (SELECT count(*) FROM users),
+                        (SELECT count(*) FROM source_instances),
+                        (SELECT count(*) FROM streams)",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(state, (5, 0, 0, 0));
+    }
+
+    #[test]
+    fn baseline_rejects_a_database_with_an_old_migration_checksum() {
+        let mut connection = Connection::open_in_memory().unwrap();
         connection
             .execute_batch(
-                "INSERT INTO users(id, username, role) VALUES ('user', 'reader', 'user');
-                 INSERT INTO streams(id, owner_user_id, name, slug)
-                   VALUES ('all-stream', 'user', 'All', 'all'),
-                          ('home-stream', 'user', 'Home', 'home');
-                 INSERT INTO device_sessions(
-                   id, user_id, token_hash, csrf_hash, label, selected_stream_id,
-                   created_at, expires_at, last_used_at
-                 ) VALUES (
-                   'device', 'user', zeroblob(32), zeroblob(32), 'Reader', 'home-stream',
-                   1, 2, 1
-                 );
-                 INSERT INTO embedding_records(
-                   id, provider, model, model_version, dimension, input_checksum,
-                   entity_type, entity_id, vector_f32le
-                 ) VALUES (
-                   'embedding', 'fixture', 'fixture', '1', 1, x'01',
-                   'stream', 'home-stream', zeroblob(4)
-                 );
-                 INSERT INTO recommendation_runs(id, user_id, stream_id, provider, model)
-                   VALUES ('run', 'user', 'home-stream', 'fixture', 'fixture');",
+                "CREATE TABLE _rill_migrations (version INTEGER PRIMARY KEY, checksum TEXT);
+                 INSERT INTO _rill_migrations VALUES (1, 'old checksum');",
             )
             .unwrap();
 
-        connection.execute_batch(MIGRATIONS[16].1).unwrap();
-
-        let count = |table: &str| {
+        assert!(matches!(
+            migrate(&mut connection),
+            Err(DbError::MigrationChanged { version: 1 })
+        ));
+        assert_eq!(
             connection
-                .query_row(&format!("SELECT count(*) FROM {table}"), [], |row| {
-                    row.get::<_, i64>(0)
-                })
+                .query_row("SELECT checksum FROM _rill_migrations", [], |row| row
+                    .get::<_, String>(0))
+                .unwrap(),
+            "old checksum"
+        );
+        assert!(
+            !connection
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name = 'users')",
+                    [],
+                    |row| row.get::<_, bool>(0),
+                )
                 .unwrap()
-        };
-        assert_eq!(count("streams"), 1);
-        assert_eq!(count("embedding_records"), 0);
-        assert_eq!(count("recommendation_runs"), 0);
-        let selected: Option<String> = connection
-            .query_row(
-                "SELECT selected_stream_id FROM device_sessions WHERE id='device'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(selected, None);
+        );
     }
 
     #[test]

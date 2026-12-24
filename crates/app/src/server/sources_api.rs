@@ -1,5 +1,5 @@
 async fn api_sources(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let principal = match browser_principal(&state, &headers).await {
+    let principal = match api_read_principal(&state, &headers).await {
         Ok(principal) => principal,
         Err(error) => return auth_error(error),
     };
@@ -16,12 +16,59 @@ async fn api_sources(State(state): State<AppState>, headers: HeaderMap) -> Respo
     }
 }
 
+fn feed_catalog() -> Vec<serde_json::Value> {
+    serde_json::from_str(include_str!("../../../../config/catalog/hackernews-summarizator.json"))
+        .expect("bundled feed catalog is valid")
+}
+
+async fn api_feed_catalog(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    if let Err(error) = api_read_principal(&state, &headers).await {
+        return auth_error(error);
+    }
+    no_store(Json(feed_catalog()).into_response())
+}
+
+async fn api_import_feed_catalog(
+    State(state): State<AppState>, headers: HeaderMap, Json(request): Json<ImportFeedCatalogRequest>,
+) -> Response {
+    let principal = match api_setup_principal(&state, &headers).await {
+        Ok(principal) => principal,
+        Err(response) => return response,
+    };
+    let catalog = feed_catalog();
+    if request.names.is_empty() || request.names.len() > catalog.len()
+        || request.names.iter().any(|name| !catalog.iter().any(|entry| entry["name"] == *name)) {
+        return api_error(StatusCode::BAD_REQUEST, "choose valid catalog feeds");
+    }
+    let mut added = Vec::new();
+    let mut existing = Vec::new();
+    let mut failed = Vec::new();
+    for entry in catalog.iter().filter(|entry| request.names.iter().any(|name| entry["name"] == *name)) {
+        let name = entry["label"].as_str().unwrap_or_default();
+        let url = entry["url"].as_str().unwrap_or_default();
+        let hours = entry["interval"].as_str().and_then(|value| value.strip_suffix('h')).and_then(|value| value.parse::<u64>().ok()).unwrap_or(1);
+        let config = serde_json::json!({"url": url, "pollIntervalSeconds": hours * 3600, "enabled": true, "shared": false});
+        let valid = matches!(RssConnector.validate(&state.connector_context, &config).await, Ok(validation) if validation.valid);
+        if !valid { failed.push(name.to_owned()); continue; }
+        let ingestion = state.ingestion.clone();
+        let user_id = principal.user.id.clone();
+        let name = name.to_owned();
+        let registration_name = name.clone();
+        match tokio::task::spawn_blocking(move || ingestion.register_catalog_feed(&registration_name, &user_id, &config)).await {
+            Ok(Ok((_, true))) => added.push(name),
+            Ok(Ok((_, false))) => existing.push(name),
+            _ => failed.push(name),
+        }
+    }
+    no_store(Json(serde_json::json!({"added":added,"existing":existing,"failed":failed})).into_response())
+}
+
 async fn api_quick_add_source(
     State(state): State<AppState>,
     headers: HeaderMap,
     Json(request): Json<QuickAddSourceRequest>,
 ) -> Response {
-    let principal = match write_principal(&state, &headers).await {
+    let principal = match api_setup_principal(&state, &headers).await {
         Ok(principal) => principal,
         Err(response) => return response,
     };
@@ -30,6 +77,9 @@ async fn api_quick_add_source(
         return api_error(StatusCode::BAD_REQUEST, "paste a valid source link");
     }
     if let Some(username) = telegram_username_from_input(input) {
+        if request.preview {
+            return no_store(Json(QuickAddSourceResponse { id: String::new(), kind: "telegram".into(), name: format!("@{username}"), url: format!("https://t.me/{username}") }).into_response());
+        }
         let ingestion = state.ingestion.clone();
         let user_id = principal.user.id;
         let task_username = username.clone();
@@ -98,6 +148,9 @@ async fn api_quick_add_source(
         (feed_response.final_url, discovered.page_title)
     };
     let name = page_title.unwrap_or_else(|| source_name_from_url(&feed_url));
+    if request.preview {
+        return no_store(Json(QuickAddSourceResponse { id: String::new(), kind: "rss".into(), name, url: feed_url.to_string() }).into_response());
+    }
     let ingestion = state.ingestion.clone();
     let user_id = principal.user.id;
     let is_admin = principal.user.role == Role::Admin;
@@ -183,7 +236,7 @@ async fn api_create_rss_source(
     headers: HeaderMap,
     Json(request): Json<CreateRssSourceRequest>,
 ) -> Response {
-    let principal = match write_principal(&state, &headers).await {
+    let principal = match api_setup_principal(&state, &headers).await {
         Ok(principal) => principal,
         Err(response) => return response,
     };
@@ -243,7 +296,7 @@ async fn api_create_rss_source(
 }
 
 async fn api_export_opml(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let principal = match browser_principal(&state, &headers).await {
+    let principal = match api_read_principal(&state, &headers).await {
         Ok(principal) => principal,
         Err(error) => return auth_error(error),
     };
@@ -289,7 +342,7 @@ async fn api_import_opml(
     Query(query): Query<SharedQuery>,
     body: Bytes,
 ) -> Response {
-    let principal = match write_principal(&state, &headers).await {
+    let principal = match api_setup_principal(&state, &headers).await {
         Ok(principal) => principal,
         Err(response) => return response,
     };
@@ -351,7 +404,7 @@ async fn api_source_enabled(
     headers: HeaderMap,
     Json(request): Json<SourceEnabledRequest>,
 ) -> Response {
-    let principal = match write_principal(&state, &headers).await {
+    let principal = match api_setup_principal(&state, &headers).await {
         Ok(principal) => principal,
         Err(response) => return response,
     };
@@ -375,13 +428,60 @@ async fn api_source_enabled(
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DeliveryRequest {
+    delivery_mode: rill_ingestion::DeliveryMode,
+}
+
+async fn api_source_delivery(
+    State(state): State<AppState>, Path(source_id): Path<String>,
+    headers: HeaderMap, Json(request): Json<DeliveryRequest>,
+) -> Response {
+    let principal = match api_setup_principal(&state, &headers).await {
+        Ok(principal) => principal,
+        Err(response) => return response,
+    };
+    let ingestion = state.ingestion.clone();
+    match tokio::task::spawn_blocking(move || ingestion.set_source_delivery(
+        &source_id, &principal.user.id, principal.user.role == Role::Admin, request.delivery_mode,
+    )).await {
+        Ok(Ok(())) => StatusCode::NO_CONTENT.into_response(),
+        Ok(Err(error)) => ingestion_error(error),
+        Err(_) => api_error(StatusCode::INTERNAL_SERVER_ERROR, "source delivery unavailable"),
+    }
+}
+
+async fn api_source_summary_enabled(
+    State(state): State<AppState>,
+    Path(source_id): Path<String>,
+    headers: HeaderMap,
+    Json(request): Json<SourceEnabledRequest>,
+) -> Response {
+    let principal = match api_setup_principal(&state, &headers).await {
+        Ok(principal) => principal,
+        Err(response) => return response,
+    };
+    let ingestion = state.ingestion.clone();
+    let user_id = principal.user.id;
+    let is_admin = principal.user.role == Role::Admin;
+    match tokio::task::spawn_blocking(move || ingestion.set_source_summary_enabled(&source_id, &user_id, is_admin, request.enabled)).await {
+        Ok(Ok(())) => StatusCode::NO_CONTENT.into_response(),
+        Ok(Err(error)) => ingestion_error(error),
+        Err(failure) => {
+            error!(error = %failure, "source summary setting task failed");
+            api_error(StatusCode::INTERNAL_SERVER_ERROR, "source summary setting unavailable")
+        }
+    }
+}
+
 async fn api_source_processing_prompt(
     State(state): State<AppState>,
     Path(source_id): Path<String>,
     headers: HeaderMap,
     Json(request): Json<SourceProcessingPromptRequest>,
 ) -> Response {
-    let principal = match write_principal(&state, &headers).await {
+    let principal = match api_setup_principal(&state, &headers).await {
         Ok(principal) => principal,
         Err(response) => return response,
     };
@@ -415,7 +515,7 @@ async fn api_poll_source(
     Path(source_id): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    let principal = match write_principal(&state, &headers).await {
+    let principal = match api_setup_principal(&state, &headers).await {
         Ok(principal) => principal,
         Err(response) => return response,
     };
@@ -425,6 +525,9 @@ async fn api_poll_source(
     match tokio::task::spawn_blocking(move || {
         if !ingestion.can_manage_source(&source_id, &user_id, is_admin)? {
             return Ok(false);
+        }
+        if ingestion.source_kind(&source_id)? == "push" {
+            return Err(IngestionError::Invalid("push sources cannot be polled".into()));
         }
         ingestion.schedule_poll(&source_id, None)?;
         Ok(true)
@@ -449,7 +552,7 @@ async fn api_remove_source(
     Path(source_id): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    let principal = match write_principal(&state, &headers).await {
+    let principal = match api_setup_principal(&state, &headers).await {
         Ok(principal) => principal,
         Err(response) => return response,
     };
@@ -485,7 +588,7 @@ async fn api_create_email_source(
     headers: HeaderMap,
     Json(request): Json<CreateEmailSourceRequest>,
 ) -> Response {
-    let principal = match write_principal(&state, &headers).await {
+    let principal = match api_setup_principal(&state, &headers).await {
         Ok(principal) => principal,
         Err(response) => return response,
     };
@@ -520,7 +623,7 @@ async fn api_create_email_source(
             "pollIntervalSeconds": request.poll_interval_seconds,
             "enabled": true,
         });
-        match ingestion.register_source("email", &request.name, Some(&user_id), false, &config) {
+        match ingestion.register_email_source(&request.name, &user_id, &config, request.delivery_mode) {
             Ok(registration) => Ok(SourceRegistrationResponse {
                 id: registration.id,
                 visibility_scope: registration.visibility_scope,
@@ -548,5 +651,17 @@ async fn api_create_email_source(
                 "email source registration unavailable",
             )
         }
+    }
+}
+#[derive(Deserialize)]
+struct RenameSourceRequest { name: String }
+
+async fn api_rename_source(State(state): State<AppState>, Path(source_id): Path<String>, headers: HeaderMap, Json(request): Json<RenameSourceRequest>) -> Response {
+    let principal = match api_setup_principal(&state, &headers).await { Ok(principal) => principal, Err(response) => return response };
+    let ingestion = state.ingestion.clone();
+    match tokio::task::spawn_blocking(move || ingestion.rename_source(&source_id, &principal.user.id, principal.user.role == Role::Admin, &request.name)).await {
+        Ok(Ok(())) => StatusCode::NO_CONTENT.into_response(),
+        Ok(Err(error)) => ingestion_error(error),
+        Err(_) => api_error(StatusCode::INTERNAL_SERVER_ERROR, "Source could not be renamed"),
     }
 }

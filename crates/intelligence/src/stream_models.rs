@@ -207,6 +207,7 @@ impl IntelligenceService {
             }
             ranked.push(RankedStory {
                 story_id: candidate.story_id.clone(),
+                stream_slug: candidate.stream_slug.clone(),
                 document_id: candidate.document_id.clone(),
                 title: candidate.title.clone(),
                 summary: candidate.summary.clone(),
@@ -215,6 +216,8 @@ impl IntelligenceService {
                 source_ids: candidate.sources.clone(),
                 published_at: candidate.published_at,
                 read: candidate.read,
+                favorite: candidate.favorite,
+                feedback: candidate.feedback.clone(),
                 coverage: candidate.coverage,
                 topics: candidate.topics.clone(),
                 score,

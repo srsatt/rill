@@ -162,7 +162,7 @@ impl Default for FetchSettings {
         Self {
             timeout_seconds: 15,
             max_redirects: 5,
-            max_response_bytes: 4 * 1024 * 1024,
+            max_response_bytes: 8 * 1024 * 1024,
             allow_private_networks: false,
         }
     }
@@ -247,6 +247,9 @@ pub struct ModelSettings {
     pub summary: Option<HttpModelSettings>,
     pub recommendation: Option<HttpModelSettings>,
     pub collection_parser: Option<HttpModelSettings>,
+    pub decisions: Option<HttpModelSettings>,
+    pub decision_exclude_below: Option<f64>,
+    pub decision_allow_private: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]

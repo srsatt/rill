@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="s" x2="0" y2="1"><stop stop-color="#b8d7ce"/><stop offset="1" stop-color="#faf0d7"/></linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#s)"/>
+  <circle cx="485" cy="107" r="46" fill="#ffefbb"/>
+  <path fill="#9bb9a8" d="M0 196 80 135 151 174 293 119 380 155 434 139 539 179 640 134V360H0Z"/>
+  <path fill="#547e72" d="M0 213 130 183 197 130 271 148 359 199 442 169 540 203 640 184V360H0Z"/>
+  <path fill="#174c47" d="M0 282 54 238 120 222 157 166 205 152 232 110 267 90 317 156 370 184 413 225 472 212 538 245 582 263 640 264V360H0Z"/>
+  <g fill="#163a37" font-family="system-ui,sans-serif">
+    <text x="30" y="46" font-weight="bold" letter-spacing="3" font-size="17">NORTH LOOP</text>
+    <text x="267" y="66" text-anchor="middle" font-weight="bold" font-size="23">460 m</text>
+    <circle cx="267" cy="90" r="7" stroke="#fdf9e6" stroke-width="4"/>
+    <path d="M267 102V300" stroke="#ffffff" stroke-dasharray="4 7" opacity=".6"/>
+    <path d="M32 300H608" stroke="#dae8d9" opacity=".65"/>
+    <g fill="#f3f4dc" font-size="19"><text x="32" y="332">0 km</text><text x="267" y="332" text-anchor="middle">5 km</text><text x="608" y="332" text-anchor="end">12 km</text></g>
+  </g>
+</svg>

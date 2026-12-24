@@ -20,13 +20,13 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use rill_actions::{ActionError, ActionService, CreateHttpAction};
-use rill_auth::{AuthError, AuthService, Principal, ReaderDevice, SessionKind, new_secret};
+use rill_auth::{ApiTokenScope, AuthError, AuthService, Principal, ReaderDevice, SessionKind, new_secret};
 use rill_config::Settings;
 use rill_contracts::{
-    AdminPageModel, CuratorPathModel, FeedPageModel, LibraryPageModel, LoginPageModel,
-    RENDER_PROTOCOL_VERSION, ReaderDeviceModel, ReaderPairPageModel, ReaderPreferencesPageModel,
-    ReaderSettingsPageModel, RenderMode, RenderRequest, RenderResponse, SourcesPageModel,
-    StoryCardModel, StoryPageModel, StoryVariantModel, StreamLink,
+    AdminPageModel, CuratorPathModel, DigestsPageModel, FeedPageModel, LibraryPageModel,
+    LoginPageModel, RENDER_PROTOCOL_VERSION, ReaderDeviceModel, ReaderPairPageModel,
+    ReaderPreferencesPageModel, ReaderSettingsPageModel, RenderMode, RenderRequest, RenderResponse,
+    SourcesPageModel, StoryCardModel, StoryPageModel, StoryVariantModel, StreamLink,
 };
 use rill_db::DbPool;
 use rill_domain::Role;
@@ -49,6 +49,7 @@ use rill_source_rss::{
     OpmlFeed, RssConnector, discover_feed, export_opml, import_opml, parse_feed,
 };
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use tower_http::{compression::CompressionLayer, services::ServeDir};
 use tracing::{Instrument as _, error, info, warn};
@@ -162,11 +163,33 @@ pub async fn serve(settings: Settings, pool: DbPool) -> Result<()> {
             .configure_collection_parser(collection_parser);
     let embedding: Arc<dyn EmbeddingProvider> = models.embedding.clone();
     let summary: Arc<dyn SummaryProvider> = models.summary.clone();
-    let intelligence = IntelligenceService::new(pool.clone(), embedding, summary, None)
-        .configure_preference_model(
-            settings.recommendations.refit_batch_size,
-            settings.recommendations.fit_window,
-        );
+    let decisions = settings
+        .models
+        .decisions
+        .as_ref()
+        .map(|settings| {
+            rill_model_api::DecisionsProvider::new(crate::model_runtime::http_model_config(
+                settings, None,
+            )?)
+            .map(Arc::new)
+            .map_err(anyhow::Error::from)
+        })
+        .transpose()?;
+    let intelligence = IntelligenceService::new(
+        pool.clone(),
+        embedding,
+        summary,
+        Some(models.ranking.clone()),
+    )
+    .configure_decisions(
+        decisions,
+        settings.models.decision_exclude_below,
+        settings.models.decision_allow_private,
+    )
+    .configure_preference_model(
+        settings.recommendations.refit_batch_size,
+        settings.recommendations.fit_window,
+    );
     let secrets = env::var(&settings.secrets.master_key_env)
         .ok()
         .map(|key| SecretStore::from_base64(pool.clone(), &key, settings.secrets.key_version))
@@ -258,13 +281,42 @@ pub async fn serve(settings: Settings, pool: DbPool) -> Result<()> {
     };
 
     let mut app = Router::new()
-        .route("/", get(modern_feed))
+        .route(
+            "/llms.txt",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+                    include_str!("../../../llms.txt"),
+                )
+            }),
+        )
+        .route(
+            "/docs/api.md",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/markdown; charset=utf-8")],
+                    include_str!("../../../docs/api.md"),
+                )
+            }),
+        )
+        .route(
+            "/docs/openapi.yaml",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "application/yaml; charset=utf-8")],
+                    include_str!("../../../docs/openapi.yaml"),
+                )
+            }),
+        )
+        .route("/", get(modern_home))
         .route("/stream/{slug}", get(modern_stream))
         .route("/story/{story_id}", get(modern_story))
         .route("/search", get(modern_search))
         .route("/favorites", get(modern_favorites))
         .route("/history", get(modern_history))
         .route("/sources", get(modern_sources))
+        .route("/digests", get(modern_digests))
+        .route("/settings/digests", get(modern_digest_settings))
         .route("/login", get(login_page).post(login_form))
         .route("/settings/readers", get(reader_settings))
         .route("/settings/password", post(settings_change_password))
@@ -275,6 +327,12 @@ pub async fn serve(settings: Settings, pool: DbPool) -> Result<()> {
             post(settings_revoke_reader),
         )
         .route("/reader", get(reader_feed))
+        .route("/reader/digests/{kind}/{digest_id}/finish", post(reader_finish_digest))
+        .route("/reader/digests", get(reader_digests))
+        .route(
+            "/reader/digests/{kind}/{digest_id}/read",
+            post(reader_digest_read),
+        )
         .route("/reader/stream/{slug}", get(reader_stream))
         .route("/reader/story/{story_id}", get(reader_story))
         .route(
@@ -292,6 +350,11 @@ pub async fn serve(settings: Settings, pool: DbPool) -> Result<()> {
         .route("/api/v1/auth/login", post(api_login))
         .route("/api/v1/auth/logout", post(api_logout))
         .route("/api/v1/auth/me", get(api_me))
+        .route("/api/v1/api-tokens", get(api_tokens).post(api_create_token))
+        .route("/api/v1/api-tokens/{id}", delete(api_revoke_token))
+        .route("/api/v1/device/pair", post(api_device_pair))
+        .route("/api/v1/device/feed", get(api_device_feed))
+        .route("/api/v1/device/stories/{story_id}", get(api_device_story))
         .route(
             "/api/v1/auth/password",
             post(crate::admin::api_change_password),
@@ -338,11 +401,43 @@ pub async fn serve(settings: Settings, pool: DbPool) -> Result<()> {
             "/api/v1/admin/jobs/{job_id}/cancel",
             post(crate::admin::api_cancel_job),
         )
+        .route(
+            "/api/v1/digest-schedules",
+            get(api_digest_schedules).post(api_save_digest_schedule),
+        )
+        .route("/api/v1/digest-schedules/interpret", post(api_suggest_digest_schedule))
+        .route(
+            "/api/v1/digest-schedules/{schedule_id}",
+            delete(api_pause_digest_schedule),
+        )
+        .route(
+            "/api/v1/digests/{kind}/{digest_id}/read",
+            post(api_mark_digest_read),
+        )
+        .route("/api/v1/digests/{kind}/{digest_id}/finish", post(api_finish_digest))
+        .route("/api/v1/digests", get(api_digest_editions))
+        .route("/api/v1/digests/imported", get(api_imported_digests))
         .route("/api/v1/feed", get(api_feed))
         .route("/api/v1/search", get(api_search))
+        .route("/api/v1/stream-colors", get(api_stream_colors))
+        .route("/api/v1/streams/{slug}/story-ids", get(api_stream_story_ids))
+        .route("/api/v1/streams/{slug}/color", post(api_set_stream_color))
         .route("/api/v1/sources", get(api_sources))
         .route("/api/v1/sources/quick-add", post(api_quick_add_source))
         .route("/api/v1/sources/rss", post(api_create_rss_source))
+        .route("/api/v1/sources/push", post(api_create_push_source))
+        .route(
+            "/api/v1/sources/push/{source_id}",
+            post(api_submit_push_digest).layer(DefaultBodyLimit::max(2 * 1024 * 1024)),
+        )
+        .route(
+            "/api/v1/sources/push/{source_id}/items",
+            post(api_submit_push_item).layer(DefaultBodyLimit::max(2 * 1024 * 1024)),
+        )
+        .route(
+            "/api/v1/sources/catalog",
+            get(api_feed_catalog).post(api_import_feed_catalog),
+        )
         .route(
             "/api/v1/sources/rss/opml",
             get(api_export_opml).post(api_import_opml),
@@ -357,6 +452,10 @@ pub async fn serve(settings: Settings, pool: DbPool) -> Result<()> {
         )
         .route("/api/v1/sources/{source_id}/poll", post(api_poll_source))
         .route("/api/v1/sources/{source_id}", delete(api_remove_source))
+        .route("/api/v1/sources/{source_id}/delivery", post(api_source_delivery))
+        .route("/api/v1/sources/{source_id}/preview", post(api_source_preview))
+        .route("/api/v1/sources/{source_id}/images", post(api_source_images))
+        .route("/api/v1/sources/{source_id}/name", post(api_rename_source))
         .route(
             "/api/v1/sources/{source_id}/enabled",
             post(api_source_enabled),
@@ -364,6 +463,10 @@ pub async fn serve(settings: Settings, pool: DbPool) -> Result<()> {
         .route(
             "/api/v1/sources/{source_id}/processing-prompt",
             post(api_source_processing_prompt),
+        )
+        .route(
+            "/api/v1/sources/{source_id}/summary-enabled",
+            post(api_source_summary_enabled),
         )
         .route(
             "/api/v1/collections/{raw_item_id}",
@@ -466,12 +569,18 @@ include!("server/modern_pages.rs");
 include!("server/reader_pages.rs");
 include!("server/reader_settings.rs");
 include!("server/core_api.rs");
+include!("server/api_tokens.rs");
 include!("server/sources_api.rs");
+include!("server/source_preview.rs");
+include!("server/push_api.rs");
+include!("server/digest_api.rs");
 include!("server/telegram_api.rs");
 include!("server/intelligence_api.rs");
 include!("server/extensions_api.rs");
 include!("server/reader_api.rs");
+include!("server/device_api.rs");
 include!("server/session_http.rs");
+mod content_cards;
 include!("server/view_models.rs");
 include!("server/runtime.rs");
 #[cfg(test)]

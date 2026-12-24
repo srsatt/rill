@@ -154,6 +154,25 @@ impl DedupService {
                 id
             }
         };
+        if let Some(entry_id) = &provenance.collection_entry_id {
+            transaction.execute(
+                "INSERT INTO user_story_state(user_id, story_id, read_at, read_version)
+                 SELECT dr.user_id, ?1, dr.read_at, dr.read_version FROM digest_read_state dr
+                 JOIN collection_entries ce ON ce.expansion_id=dr.digest_id
+                 WHERE dr.digest_kind='source' AND ce.id=?2
+                 ON CONFLICT(user_id, story_id) DO UPDATE SET
+                 read_at=coalesce(user_story_state.read_at,excluded.read_at), read_version=excluded.read_version
+                 WHERE excluded.read_version > user_story_state.read_version",
+                params![story_id, entry_id],
+            )?;
+            transaction.execute(
+                "DELETE FROM recommendation_runs WHERE user_id IN (
+                 SELECT dr.user_id FROM digest_read_state dr
+                 JOIN collection_entries ce ON ce.expansion_id=dr.digest_id
+                 WHERE dr.digest_kind='source' AND ce.id=?1)",
+                [entry_id],
+            )?;
+        }
         transaction.commit()?;
         Ok(DedupResult {
             document_id,

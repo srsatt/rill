@@ -129,6 +129,7 @@ impl Principal {
 pub enum SessionKind {
     Browser,
     Reader,
+    ApiToken,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -156,3 +157,5 @@ include!("devices.rs");
 
 include!("helpers.rs");
 include!("tests.rs");
+
+include!("api_tokens.rs");

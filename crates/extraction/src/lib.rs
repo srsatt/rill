@@ -170,38 +170,8 @@ pub fn extract_html(
     html: &str,
     visibility_scope: &str,
 ) -> Result<ExtractedArticle, ExtractionError> {
-    let document = Html::parse_document(html);
+    let mut document = Html::parse_document(html);
     reject_obvious_gate(&document)?;
-    let root = first(&document, &["article", "main", "[role=main]", "body"])
-        .ok_or(ExtractionError::Empty)?;
-    let content_selector =
-        Selector::parse("h1, h2, h3, p, blockquote, pre, li, figure").expect("static selector");
-    let blocks = root
-        .select(&content_selector)
-        .filter(|element| {
-            !is_chrome(element)
-                && !is_mastodon_fallback(&normalize(&element.text().collect::<Vec<_>>().join(" ")))
-        })
-        .collect::<Vec<_>>();
-    let body_text = if blocks.is_empty() {
-        clean_content_text(&root.text().collect::<Vec<_>>().join(" "))
-    } else {
-        blocks
-            .iter()
-            .map(|element| normalize(&element.text().collect::<Vec<_>>().join(" ")))
-            .filter(|text| !text.is_empty())
-            .collect::<Vec<_>>()
-            .join("\n\n")
-    };
-    if body_text.chars().count() < 80 {
-        return Err(ExtractionError::Empty);
-    }
-    let raw_main_html = blocks
-        .iter()
-        .map(ElementRef::html)
-        .collect::<Vec<_>>()
-        .join("\n");
-    let sanitized_html = Sanitizer::default().clean(&raw_main_html).to_string();
     let title = metadata_content(&document, "meta[property='og:title']")
         .or_else(|| metadata_content(&document, "meta[name='twitter:title']"))
         .or_else(|| first_text(&document, &["article h1", "main h1", "h1", "title"]))
@@ -229,6 +199,58 @@ pub fn extract_html(
             .unwrap_or(&value)
             .to_ascii_lowercase()
     });
+    let noise = Selector::parse(
+        "script, style, noscript, nav, footer, form, button, [hidden], [role=navigation], \
+         .breadcrumb, .breadcrumbs, .toc, .table-of-contents, .footnote-backref, \
+         a[aria-label=Anchor], .anchor, .header-anchor, .share-links, .social-share, .cookie-banner, \
+         .related-posts, .advertisement, .newsletter-signup, .subscribe, #comments, \
+         div.rounded-md:has(> span > p > a[href^='https://apps.apple.com/']), \
+         article > header, article > h1",
+    )
+    .expect("static selector");
+    let remove = document
+        .select(&noise)
+        .map(|node| node.id())
+        .collect::<Vec<_>>();
+    for id in remove {
+        if let Some(mut node) = document.tree.get_mut(id) {
+            node.detach();
+        }
+    }
+    let root = first(
+        &document,
+        &[
+            "article.markdown-body",
+            "#readme .markdown-body",
+            "article .entry-content",
+            "article .article-content",
+            "article .post-content",
+            "[itemprop=articleBody]",
+            "article",
+            "main",
+            "[role=main]",
+            "body",
+        ],
+    )
+    .ok_or(ExtractionError::Empty)?;
+    let main = root.html();
+    let main = &main[..content_cutoff(&main)];
+    let base = Some(fetched_url.as_str());
+    let mut sanitized_html = sanitize_article(main, base);
+    let mut body_text = clean_content_text(&sanitized_html);
+    if body_text.chars().count() < 80 {
+        let options = html_extractor::ExtractOptions {
+            url: Some(fetched_url.to_string()),
+            ..Default::default()
+        };
+        let result = html_extractor::extract(&document.html(), &options)
+            .map_err(|_| ExtractionError::Empty)?;
+        sanitized_html = render_markdown(&result.markdown, base);
+        body_text = clean_content_text(&sanitized_html);
+        if body_text.chars().count() < 80 {
+            return Err(ExtractionError::Empty);
+        }
+    }
     let images = extract_images(&root, fetched_url);
     let checksum = content_checksum(&title, &body_text);
     Ok(ExtractedArticle {
@@ -292,30 +314,125 @@ fn reject_obvious_gate(document: &Html) -> Result<(), ExtractionError> {
     Ok(())
 }
 
-fn is_chrome(element: &ElementRef<'_>) -> bool {
-    let classes = element
-        .value()
-        .attr("class")
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let id = element
-        .value()
-        .attr("id")
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    [
-        "nav",
-        "menu",
-        "cookie",
-        "consent",
-        "footer",
-        "subscribe",
-        "advert",
-        "social",
-        "share",
-    ]
-    .iter()
-    .any(|marker| classes.contains(marker) || id.contains(marker))
+pub fn article_html(text: &str, stored: Option<&str>, base_url: Option<&str>) -> String {
+    article_with_images(text, stored, base_url, false, None)
+}
+
+pub fn article_with_images(text: &str, stored: Option<&str>, base_url: Option<&str>, images: bool, lead: Option<&(String, String)>) -> String {
+    let mut rendered = article_content(text, stored, base_url, images);
+    if images && !rendered.contains("<img ") && let Some((url, alt)) = lead {
+        let escape = |s: &str| s.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
+        let image = format!(r#"<img src="{}" alt="{}">"#, escape(url), escape(alt));
+        rendered.insert_str(0, &sanitize_with_images(&image, base_url, true));
+    }
+    rendered
+}
+
+fn article_content(text: &str, stored: Option<&str>, base_url: Option<&str>, images: bool) -> String {
+    // Older feed rows can pair a short comments link with the full article text.
+    if let Some(html) = stored.filter(|html| clean_content_text(html) == text) {
+        let rich = ["<a ", "<img ", "<strong", "<em>", "<pre", "<code", "<h", "<ul", "<ol", "<table", "<blockquote"];
+        if rich.iter().any(|tag| html.contains(tag)) || html.matches("<p>").count() > 1 {
+            return sanitize_with_images(html, base_url, images);
+        }
+    }
+    markdown_with_images(text, base_url, images)
+}
+
+pub fn render_markdown(text: &str, base_url: Option<&str>) -> String {
+    markdown_with_images(text, base_url, false)
+}
+
+pub fn render_card_markdown(text: &str) -> String {
+    use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd, html};
+    let events = Parser::new_ext(text, Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH)
+        .filter_map(|event| match event {
+            Event::Html(raw) | Event::InlineHtml(raw) => Some(Event::Text(raw)),
+            Event::Start(Tag::Link { .. } | Tag::Image { .. })
+            | Event::End(TagEnd::Link | TagEnd::Image) => None,
+            event => Some(event),
+        });
+    let mut html = String::new();
+    html::push_html(&mut html, events);
+    Sanitizer::default().add_tag_attributes("code", ["class"]).clean(&html).to_string()
+}
+
+fn markdown_with_images(text: &str, base_url: Option<&str>, images: bool) -> String {
+    use pulldown_cmark::{Event, Options, Parser, html};
+    let events = Parser::new_ext(text, Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH).map(
+        |event| match event {
+            Event::Html(raw) | Event::InlineHtml(raw) => Event::Text(raw),
+            event => event,
+        },
+    );
+    let mut output = String::new();
+    html::push_html(&mut output, events);
+    sanitize_with_images(&output, base_url, images)
+}
+
+fn sanitize_article(output: &str, base_url: Option<&str>) -> String {
+    sanitize_with_images(output, base_url, false)
+}
+
+fn sanitize_with_images(output: &str, base_url: Option<&str>, images: bool) -> String {
+    let base = base_url
+        .and_then(|url| Url::parse(url).ok())
+        .filter(|url| matches!(url.scheme(), "http" | "https"));
+    let mut sanitizer = Sanitizer::default();
+    sanitizer.tags(
+            [
+                "a",
+                "p",
+                "br",
+                "hr",
+                "strong",
+                "em",
+                "b",
+                "i",
+                "s",
+                "del",
+                "sub",
+                "sup",
+                "h1",
+                "h2",
+                "h3",
+                "h4",
+                "h5",
+                "h6",
+                "pre",
+                "code",
+                "blockquote",
+                "ul",
+                "ol",
+                "li",
+                "table",
+                "thead",
+                "tbody",
+                "tr",
+                "th",
+                "td",
+            ]
+            .into_iter()
+            .collect(),
+        );
+    if images {
+        sanitizer.add_tags(["img"])
+            .set_tag_attribute_value("img", "referrerpolicy", "no-referrer")
+            .set_tag_attribute_value("img", "loading", "lazy")
+            .attribute_filter(|tag, attr, value| {
+                if tag == "img" && attr == "src" && !value.starts_with("https://") {
+                    return None;
+                }
+                Some(std::borrow::Cow::Borrowed(value))
+            });
+    }
+    sanitizer.url_schemes(["http", "https", "mailto"].into_iter().collect())
+        .url_relative(base.map_or(
+            ammonia::UrlRelative::Deny,
+            ammonia::UrlRelative::RewriteWithBase,
+        ))
+        .clean(output)
+        .to_string()
 }
 
 fn extract_images(root: &ElementRef<'_>, base: &Url) -> Vec<ExtractedImage> {
@@ -380,8 +497,8 @@ fn normalize(value: &str) -> String {
 
 const MASTODON_FALLBACK: &str = "To use the Mastodon web application, please enable JavaScript.";
 
-fn is_mastodon_fallback(value: &str) -> bool {
-    value.contains(MASTODON_FALLBACK)
+pub fn clean_plain_text(value: &str) -> &str {
+    value[..content_cutoff(value)].trim_end()
 }
 
 pub fn clean_content_text(value: &str) -> String {
@@ -422,6 +539,49 @@ mod tests {
       <div class="cookie-banner"><p>Accept all cookies and read our privacy policy.</p></div></body></html>"#;
 
     #[test]
+    fn body_fallback_excludes_script_content() {
+        let html = format!(
+            "<html><head><title>Article</title></head><body><div>{}</div><script>window.privateScriptMarker = '{}';</script></body></html>",
+            "Useful article text about databases and the details readers need. ".repeat(3),
+            "x".repeat(200)
+        );
+        let article = extract_html(
+            &Url::parse("https://example.com/").unwrap(),
+            &html,
+            "public",
+        )
+        .unwrap();
+        assert!(article.document.body_text.contains("Useful article text"));
+        assert!(!article.document.body_text.contains("privateScriptMarker"));
+    }
+
+    #[test]
+    fn article_blocks_exclude_nested_script_content() {
+        let html = format!(
+            "<html><head><title>Article</title></head><body><article><p>{}<script>window.nestedScriptMarker = 'bad';</script></p></article></body></html>",
+            "Useful article text about databases and the details readers need. ".repeat(3)
+        );
+        let article = extract_html(
+            &Url::parse("https://example.com/").unwrap(),
+            &html,
+            "public",
+        )
+        .unwrap();
+        assert!(article.document.body_text.contains("Useful article text"));
+        assert!(!article.document.body_text.contains("nestedScriptMarker"));
+    }
+
+    #[test]
+    fn markdown_and_images_follow_reader_consent() {
+        let body = "**Simple** ![Map](https://img.example/map) ![bad](http://bad.example/x)";
+        let safe = article_html(body, Some(&format!("<p>{body}</p>")), None);
+        assert!(safe.contains("<strong>Simple</strong>") && !safe.contains("<img"));
+        let enabled = article_with_images(body, None, None, true, None);
+        assert!(enabled.contains("https://img.example/map") && enabled.contains("no-referrer"));
+        assert!(!enabled.contains("bad.example"));
+    }
+
+    #[test]
     fn extracts_article_and_sanitizes_main_html() {
         let article = extract_html(
             &Url::parse("https://example.com/original").unwrap(),
@@ -445,6 +605,66 @@ mod tests {
                 .contains("script")
         );
         assert_eq!(article.images[0].url, "https://example.com/image.jpg");
+    }
+
+    #[test]
+    fn extracts_article_when_content_is_inside_a_preformatted_block() {
+        let body = "A real article can be published in a preformatted block. It still contains useful prose that should be available to the reader. ".repeat(4);
+        let html = format!(
+            "<html><head><title>Preformatted article</title></head><body><article><h2>Title</h2></article><section><pre>{body}</pre></section></body></html>"
+        );
+        let article = extract_html(
+            &Url::parse("https://example.com/article").unwrap(),
+            &html,
+            "public",
+        )
+        .unwrap();
+        assert!(article.document.body_text.contains("useful prose"));
+    }
+
+    #[test]
+    fn keeps_article_formatting_without_navigation_or_inline_data() {
+        let html = r#"<title>Dashboard</title><article>
+          <header><ol><li>All posts</li></ol><h1>Dashboard</h1></header>
+          <nav id="TableOfContents"><ol><li>Setup</li></ol></nav>
+          <div class="entry-content"><h2>Setup</h2>
+          <p>Start by opening the <a href="/guide">installation guide</a> on your tablet.
+          Follow the instructions carefully to keep the display on throughout the day.</p>
+          <ul><li>Keep the screen awake</li></ul><p>Continue here.</p>
+          <script type="application/json">{"private":"irrelevant"}</script>
+          <footer>Related posts</footer></div></article>"#;
+        let article = extract_html(
+            &Url::parse("https://example.com/post").unwrap(),
+            html,
+            "public",
+        )
+        .unwrap();
+        let body = article.document.sanitized_html.unwrap();
+        assert_eq!(body.matches("Setup").count(), 1);
+        assert!(body.contains("<h2>Setup</h2>"), "{body}");
+        assert!(body.contains("https://example.com/guide"));
+        assert!(body.contains("</ul><p>Continue here.</p>"));
+        assert!(
+            body.contains("installation guide</a> on your tablet"),
+            "{body}"
+        );
+        assert!(
+            !body.contains("All posts")
+                && !body.contains("irrelevant")
+                && !body.contains("Related posts")
+        );
+    }
+
+    #[test]
+    fn markdown_disallows_active_content_and_remote_images() {
+        let body = render_markdown(
+            "**Read** [here](javascript:alert) <script>bad()</script> ![tracking](https://example.com/img)",
+            None,
+        );
+        assert!(body.contains("<strong>Read</strong>"));
+        assert!(
+            !body.contains("javascript:") && !body.contains("<script") && !body.contains("<img")
+        );
     }
 
     #[test]

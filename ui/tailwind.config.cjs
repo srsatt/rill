@@ -13,61 +13,61 @@ module.exports = {
     },
     extend: {
       colors: {
-        border: "hsl(var(--border))",
-        input: "hsl(var(--input))",
-        ring: "hsl(var(--ring))",
-        background: "hsl(var(--background))",
-        foreground: "hsl(var(--foreground))",
+        border: "hsl(var(--rill-border))",
+        input: "hsl(var(--rill-input))",
+        ring: "hsl(var(--rill-ring))",
+        background: "hsl(var(--rill-background))",
+        foreground: "hsl(var(--rill-foreground))",
         primary: {
-          DEFAULT: "hsl(var(--primary))",
-          foreground: "hsl(var(--primary-foreground))"
+          DEFAULT: "hsl(var(--rill-primary))",
+          foreground: "hsl(var(--rill-primary-foreground))"
         },
         secondary: {
-          DEFAULT: "hsl(var(--secondary))",
-          foreground: "hsl(var(--secondary-foreground))"
+          DEFAULT: "hsl(var(--rill-secondary))",
+          foreground: "hsl(var(--rill-secondary-foreground))"
         },
         destructive: {
-          DEFAULT: "hsl(var(--destructive))",
-          foreground: "hsl(var(--destructive-foreground))"
+          DEFAULT: "hsl(var(--rill-destructive))",
+          foreground: "hsl(var(--rill-destructive-foreground))"
         },
         info: {
-          DEFAULT: "hsl(var(--info))",
-          foreground: "hsl(var(--info-foreground))"
+          DEFAULT: "hsl(var(--rill-info))",
+          foreground: "hsl(var(--rill-info-foreground))"
         },
         success: {
-          DEFAULT: "hsl(var(--success))",
-          foreground: "hsl(var(--success-foreground))"
+          DEFAULT: "hsl(var(--rill-success))",
+          foreground: "hsl(var(--rill-success-foreground))"
         },
         warning: {
-          DEFAULT: "hsl(var(--warning))",
-          foreground: "hsl(var(--warning-foreground))"
+          DEFAULT: "hsl(var(--rill-warning))",
+          foreground: "hsl(var(--rill-warning-foreground))"
         },
         error: {
-          DEFAULT: "hsl(var(--error))",
-          foreground: "hsl(var(--error-foreground))"
+          DEFAULT: "hsl(var(--rill-error))",
+          foreground: "hsl(var(--rill-error-foreground))"
         },
         muted: {
-          DEFAULT: "hsl(var(--muted))",
-          foreground: "hsl(var(--muted-foreground))"
+          DEFAULT: "hsl(var(--rill-muted))",
+          foreground: "hsl(var(--rill-muted-foreground))"
         },
         accent: {
-          DEFAULT: "hsl(var(--accent))",
-          foreground: "hsl(var(--accent-foreground))"
+          DEFAULT: "hsl(var(--rill-accent))",
+          foreground: "hsl(var(--rill-accent-foreground))"
         },
         popover: {
-          DEFAULT: "hsl(var(--popover))",
-          foreground: "hsl(var(--popover-foreground))"
+          DEFAULT: "hsl(var(--rill-popover))",
+          foreground: "hsl(var(--rill-popover-foreground))"
         },
         card: {
-          DEFAULT: "hsl(var(--card))",
-          foreground: "hsl(var(--card-foreground))"
+          DEFAULT: "hsl(var(--rill-card))",
+          foreground: "hsl(var(--rill-card-foreground))"
         }
       },
       borderRadius: {
-        xl: "calc(var(--radius) + 4px)",
-        lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)"
+        xl: "calc(var(--rill-radius) + 4px)",
+        lg: "var(--rill-radius)",
+        md: "calc(var(--rill-radius) - 2px)",
+        sm: "calc(var(--rill-radius) - 4px)"
       },
       keyframes: {
         "accordion-down": {
@@ -100,5 +100,5 @@ module.exports = {
       }
     }
   },
-  plugins: [require("tailwindcss-animate")]
+  plugins: []
 }

@@ -8,8 +8,8 @@ use thiserror::Error;
 mod http;
 
 pub use http::{
-    HttpProviderConfig, HttpRecommendationProvider, OpenAiCompatibleProvider,
-    OpenAiCompatibleRecommendationProvider,
+    DecisionsProvider, DecisionsResult, HttpProviderConfig, HttpRecommendationProvider,
+    OpenAiCompatibleProvider, OpenAiCompatibleRecommendationProvider,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,7 +33,16 @@ pub struct EmbeddingOutput {
 }
 
 #[derive(Debug, Clone)]
+pub struct CardInput {
+    pub has_image: bool,
+}
+
+mod cards;
+pub use cards::valid_card;
+
+#[derive(Debug, Clone)]
 pub struct SummaryRequest {
+    pub card_input: Option<CardInput>,
     pub title: String,
     pub source: Option<String>,
     pub author: Option<String>,
@@ -45,6 +54,7 @@ pub struct SummaryRequest {
 
 #[derive(Debug, Clone)]
 pub struct SummaryResponse {
+    pub presentation: Option<serde_json::Value>,
     pub text: String,
     pub tags: Vec<TopicTag>,
     pub include: bool,
@@ -248,6 +258,7 @@ impl SummaryProvider for ExtractiveSummaryProvider {
         sentences.retain(|sentence| sentence.split_whitespace().count() >= 5);
         let text = sentences.into_iter().take(2).collect::<Vec<_>>().join(" ");
         Ok(SummaryResponse {
+            presentation: None,
             text: if text.is_empty() { request.title } else { text },
             tags,
             include: true,
@@ -412,6 +423,7 @@ mod tests {
                 canonical_url: None,
                 language: None,
                 text: "Germany approved the procurement change on Tuesday. The first migrations begin in October. A third sentence is omitted.".into(),
+                card_input: None,
                 custom_instruction: None,
             })
             .await
