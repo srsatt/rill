@@ -135,10 +135,12 @@ fn story_props(reader: bool) -> Value {
         "title": "Story <detail>",
         "storyId": "story-1",
         "topics": ["ai safety", "rust"],
+        "bodyHtml": "<p>Body with &lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt;</p>",
         "representative": {
             "documentId": "document-1",
             "title": "Primary <story>",
             "summary": "Summary & context",
+            "summaryHtml": "<p>Summary &amp; context</p>",
             "bodyText": "Body with </script><script>alert(1)</script>",
             "canonicalUrl": "https://example.test/story",
             "links": [
@@ -172,12 +174,14 @@ fn story_props(reader: bool) -> Value {
 fn renders_long_story_body_within_limits() -> Result<()> {
     let mut request = request("modern-story", RenderMode::Modern);
     request.props = story_props(false);
-    request.props["representative"]["bodyText"] = Value::String("a".repeat(20_000));
+    let body = "a".repeat(20_000);
+    request.props["bodyHtml"] = json!(format!("<p>{body}</p>"));
+    request.props["representative"]["bodyText"] = json!(body);
 
     let response = renderer()?.render(&request)?;
 
     assert_eq!(response.status, 200);
-    assert!(response.body_html.contains(&"a".repeat(20_000)));
+    assert!(response.body_html.contains(&body));
     Ok(())
 }
 
@@ -185,7 +189,9 @@ fn renders_long_story_body_within_limits() -> Result<()> {
 fn omits_duplicate_story_summary() -> Result<()> {
     let mut request = request("modern-story", RenderMode::Modern);
     request.props = story_props(false);
+    request.props["bodyHtml"] = json!("<p>Repeated article text</p>");
     request.props["representative"]["summary"] = json!("Repeated article text");
+    request.props["representative"]["summaryHtml"] = json!("<p>Repeated article text</p>");
     request.props["representative"]["bodyText"] = json!("Repeated article text");
 
     let response = renderer()?.render(&request)?;
