@@ -198,23 +198,34 @@ mod http_tests {
     async fn summary_accepts_gemma_json_prefix_and_returns_topics() {
         let malformed = "json\n{```json\n{\"summary\":\"A concrete result.\",\"presentation\":{\"version\":1,\"card\":{\"kind\":\"text\",\"text\":\"Result\"}},\"tags\":[{\"label\":\"Rust\",\"confidence\":0.93}]}";
         let body = json!({"choices":[{"message":{"content":malformed}}]}).to_string();
-        let server = mock_server(vec![(200, body)]).await;
+        let raw = json!({"choices":[{"message":{"content":"plain text"}}]}).to_string();
+        let server = mock_server(vec![(200, body.clone()), (200, body), (200, raw)]).await;
         let provider = OpenAiCompatibleProvider::new(config(server.url.clone())).unwrap();
-        let output = provider
-            .summarize(SummaryRequest {
+        let mut request = SummaryRequest {
                 title: "Rust result".into(),
                 source: None,
                 author: None,
                 canonical_url: None,
                 language: Some("en".into()),
                 text: "Rust improved this benchmark with a concrete implementation.".into(),
-                card_input: Some(crate::CardInput { has_image: false }),
+                card_input: Some(crate::CardInput { has_image: false, kinds: vec!["text".into()] }),
                 custom_instruction: None,
-            })
-            .await
-            .unwrap();
+        };
+        let output = provider.summarize(request.clone()).await.unwrap();
         assert_eq!(output.text, "A concrete result.");
-        assert!(crate::valid_card(&output.presentation.unwrap()));
+        let card = output.presentation.unwrap();
+        assert!(crate::valid_card(&card));
+        let input = crate::CardInput { has_image: true, kinds: vec!["markdown".into()] };
+        assert!(!input.allows(&card));
+        request.card_input = Some(input.clone());
+        let rejected = provider.summarize(request.clone()).await.unwrap();
+        assert!(rejected.presentation.is_none());
+        assert_eq!(rejected.text, "A concrete result.");
+        assert!(matches!(provider.summarize(request).await, Err(ModelError::InvalidOutput(_))));
+        let prompt = crate::cards::prompt(&input);
+        assert!(prompt.contains("#/$defs/markdown"));
+        assert!(!prompt.contains("#/$defs/text"));
+        assert!(!crate::valid_card_kinds(&["text".into(), "text".into()]));
         assert!(!crate::valid_card(&json!({"version":1,"card":{"kind":"image","assetId":"lead","alt":"Test","text":"Caption","url":"https://example.com"}})));
         assert!(!crate::valid_card(&json!({"version":2,"card":{"kind":"text","text":"Result"}})));
         assert_eq!(output.tags, vec![TopicTag { label: "rust".into(), confidence: 0.93 }]);

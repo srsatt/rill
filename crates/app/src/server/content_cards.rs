@@ -52,6 +52,9 @@ fn load(
                   AND input_checksum=v.exact_content_hash ORDER BY created_at DESC LIMIT 1)
              WHERE v.pos=1 AND coalesce(p.included,1)=1
                AND (s.card_json IS NOT NULL OR p.card_json IS NOT NULL)
+               AND NOT EXISTS (SELECT 1 FROM document_curators dc JOIN source_instances si ON si.id=dc.source_instance_id
+                 WHERE dc.document_id=v.id AND dc.included=1 AND si.summary_enabled=1
+                   AND coalesce(p.card_json,s.card_json)->>'$.card.kind' NOT IN (SELECT value FROM json_each(si.card_types)))
                AND EXISTS (SELECT 1 FROM document_curators dc LEFT JOIN source_instances si ON si.id=dc.source_instance_id
                  WHERE dc.document_id=v.id AND dc.included=1 AND coalesce(si.summary_enabled,1)=1
                    AND (s.card_source_id IS NULL OR dc.source_instance_id=s.card_source_id)
@@ -266,6 +269,11 @@ mod tests {
                 && !personal.contains("href=")
         );
         assert!(get("b").contains("shared"));
+        sql(r#"UPDATE source_instances SET card_types='["markdown"]'"#);
+        assert!(get("b").is_empty());
+        assert_eq!(get("a"), personal);
+        sql(r#"UPDATE source_instances SET card_types='["text","image"]'"#);
+        assert!(get("a").is_empty());
         sql("UPDATE user_document_presentations SET card_json=NULL");
         assert!(get("a").is_empty());
         sql("INSERT INTO user_product_state(user_id,ai_free_mode) VALUES ('b',1)");

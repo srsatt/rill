@@ -19,7 +19,7 @@ use crate::{
     SummaryProvider, SummaryRequest, SummaryResponse, TopicTag, heuristic_topic_tags,
 };
 
-const SUMMARY_SYSTEM_PROMPT: &str = r#"Return only JSON with this shape: {"include":true,"summary":"two concise factual sentences","tags":[{"label":"lowercase topic","confidence":0.9}]}.
+const SUMMARY_SYSTEM_PROMPT: &str = r#"Return one JSON object with these base fields: {"include":true,"summary":"two concise factual sentences","tags":[{"label":"lowercase topic","confidence":0.9}]}.
 
 These rules apply to every source:
 - By default, write in the source language. User-wide or source-specific instructions may request translation or preservation of selected languages.
@@ -330,8 +330,9 @@ impl SummaryProvider for OpenAiCompatibleProvider {
                 enrichment.summary.trim().to_owned(),
                 validated_topics(enrichment.tags, fallback_tags),
                 enrichment.include,
-                enrichment.presentation.filter(|_| request.card_input.is_some()),
+                enrichment.presentation.filter(|value| request.card_input.as_ref().is_some_and(|input| input.allows(value))),
             ),
+            Err(error) if request.card_input.is_some() => return Err(error),
             Err(_) => (content.trim().to_owned(), fallback_tags, true, None),
         };
         let text = if looks_like_machine_payload(&text) {

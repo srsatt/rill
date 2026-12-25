@@ -5,10 +5,13 @@ the 2026-08-20 candidate and do not establish readiness of the current changes.
 
 ## New alpha update
 
-The next candidate is `v0.1.0-alpha.2`. Its database baseline differs from
+The next candidate is `v0.1.0-alpha.3`. Its database baseline differs from
 `v0.1.0-alpha.1`. Review the [database compatibility notes](alpha-release-notes.md#database-compatibility)
 before testing an existing installation.
 
+- Verify migration 6 with an existing alpha.2 database. Check that the
+  original email sources still poll and that two filtered sources can share
+  a connection. Check card selection in the playground and Unread Deck on mobile.
 - Add the opt-in Hackernews Summarizator feed catalog and preserve its upstream
   metadata and license. Catalog selection uses upstream polling intervals;
   original age, per-poll, and title filters are not yet applied.
@@ -26,7 +29,7 @@ before testing an existing installation.
 
 ## Release shape
 
-- Target tag: `v0.1.0-alpha.2`.
+- Target tag: `v0.1.0-alpha.3`.
 - Channel: GitHub prerelease.
 - Contents: source archive and release notes. Do not publish architecture-specific binaries or a container image until CI builds and tests them on their target platforms.
 - Configuration, database compatibility and plugin APIs may change before `v1.0.0`.
@@ -50,7 +53,7 @@ Absence of hosted CI is accepted for this source-only prerelease. Local release 
 ## Gate 1 — repository and metadata
 
 1. Add official AGPL-3.0 license text as `LICENSE`.
-2. Confirm `0.1.0-alpha.2` remains aligned across workspace metadata and OpenAPI.
+2. Confirm `0.1.0-alpha.3` remains aligned across workspace metadata and OpenAPI.
 3. Review tracked files for `.env`, databases, model artifacts, screenshots, caches, and generated secrets.
 4. Configure the intended personal GitHub repository as `origin`.
 5. Verify effective Git author and GitHub authentication are `srsatt` before any commit, push, tag, or release mutation.
@@ -84,7 +87,7 @@ Required results:
 1. Update implementation report with final typography, theme, performance, and measurement evidence.
 2. Commit only reviewed source, tests, and documentation on `main`.
 3. Push `main`; verify remote commit equals local `HEAD`.
-4. Create and push annotated tag `v0.1.0-alpha.2` from that exact commit.
+4. Create and push annotated tag `v0.1.0-alpha.3` from that exact commit.
 
 ## Gate 4 — GitHub prerelease
 

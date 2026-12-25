@@ -442,6 +442,8 @@ pub async fn serve(settings: Settings, pool: DbPool) -> Result<()> {
             "/api/v1/sources/rss/opml",
             get(api_export_opml).post(api_import_opml),
         )
+        .route("/api/v1/email-connections", get(api_email_connections).post(api_create_email_connection))
+        .route("/api/v1/email-connections/{id}", delete(api_remove_email_connection))
         .route("/api/v1/sources/email", post(api_create_email_source))
         .route("/api/v1/sources/telegram", post(api_create_telegram_source))
         .route(
@@ -571,6 +573,7 @@ include!("server/reader_settings.rs");
 include!("server/core_api.rs");
 include!("server/api_tokens.rs");
 include!("server/sources_api.rs");
+include!("server/email.rs");
 include!("server/source_preview.rs");
 include!("server/push_api.rs");
 include!("server/digest_api.rs");

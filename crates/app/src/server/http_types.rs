@@ -70,11 +70,12 @@ struct CreateEmailSourceRequest {
     #[serde(default)]
     delivery_mode: rill_ingestion::DeliveryMode,
     name: String,
-    host: String,
-    #[serde(default = "default_imap_port")]
-    port: u16,
-    username: String,
-    password: String,
+    #[serde(flatten)]
+    connection: EmailConnectionInput,
+    #[serde(default)]
+    sender: String,
+    #[serde(default)]
+    tag: String,
     #[serde(default = "default_mailbox")]
     mailbox: String,
     #[serde(default)]

@@ -1,8 +1,29 @@
 # Rill
 
-> Rill is a self-hosted reader for feeds, public Telegram channels, and email newsletters. Create a personal API token in Settings → API access to read Rill or configure sources, streams, and digest schedules from an agent.
+> Rill is a self-hosted reader for RSS and Atom feeds, Telegram channels, email newsletters and API pushes. Use the same origin as this file. Paths below are relative to /api/v1.
 
 ## API
 
-- [API guide](docs/api.md): Bearer access, browser authentication, endpoints, and examples.
-- [OpenAPI document](docs/openapi.yaml): Existing machine-readable API description; some newer endpoints are documented only in the API guide.
+- [API guide](docs/api.md) covers authentication, endpoints and examples.
+- [OpenAPI document](docs/openapi.yaml) describes request and response formats. The guide covers additional alpha routes.
+
+Create a personal token in Settings → API access. Send it as `Authorization: Bearer <token>` over HTTPS. Use `read` for reading or `setup` to manage sources, streams and schedules. Never ask for mailbox passwords in chat. Browser writes require a trusted Origin and X-CSRF-Token.
+
+## Email connections and sources
+
+- [Email setup](docs/api.md#email) explains how to reuse one encrypted IMAP login for multiple sources. All connection operations require a setup token or the owner's browser session.
+- Use `GET /email-connections` to find an existing connection. `POST /email-connections` saves credentials and returns an `id`. `DELETE /email-connections/{id}` removes an unused connection.
+- Create each source with `POST /sources/email` and a body such as `{"connectionId":"…","name":"Science","folders":["INBOX","News"],"sender":"weekly@example.org","tag":"Science","deliveryMode":"digest"}`. Any listed folder matches. Optional sender and IMAP keyword filters must both match when supplied. Use folders for Gmail labels.
+- `GET /sources` lists source IDs, owner-visible `emailFilters`, delivery modes and AI settings. Use the source ID for per-source operations. Each source polls independently.
+
+## Story cards and AI
+
+- [Story cards](docs/api.md#story-cards) describes the five allowed types. Send `POST /sources/{source_id}/summary-enabled` with `{"enabled":true,"cardTypes":["entity","text","markdown","bilingual","image"]}`. Choose a nonempty subset without duplicates. Omit `cardTypes` to preserve the selection. Saving queues reprocessing.
+- Test first with `POST /sources/{source_id}/preview`. Send `{}` to list samples, then `{"itemId":"…","prompt":"Explain in plain language.","cardTypes":["text"]}` to run the model without saving. The response includes `include`, `summary`, `tags` and a versioned `presentation` or null.
+- Save source instructions with `POST /sources/{source_id}/processing-prompt` using `{"prompt":"…"}`. Set topic-specific `summaryPrompt` on the stream. Image display requires separate reader permission via `POST /sources/{source_id}/images`.
+
+## Reading and delivery
+
+- [Digests](docs/api.md#scheduled-digests) covers `GET /digests`, `GET /digests/imported` and `/digest-schedules` for a source or topic. [Delivery modes](docs/api.md#reading-modes) explains `auto`, `feed` and `digest` for email and [push sources](docs/api.md#push-sources).
+- [Feed](docs/api.md#reading) supports `GET /streams/{slug}/feed` with `unread=true` or `false`. Mobile Deck works with both filters. Layout is a local preference.
+- A left swipe dislikes and a right swipe likes. Both mark the story read. `POST /stories/{story_id}/feedback` with `{"feedback":"like","markRead":true}` requires a browser session. Personal tokens cannot submit feedback.

@@ -28,8 +28,19 @@ mod tests {
 
     #[test]
     fn plain_email_delivery_can_change_without_losing_the_story() {
-        let (_, service, user, rss) = setup();
-        let email = service.register_email_source("Mail", &user, &json!({}), DeliveryMode::Digest).unwrap();
+        let (pool, service, user, rss) = setup();
+        pool.with_connection(|db| {
+            db.execute("INSERT INTO encrypted_secrets(id,owner_user_id,key_version,nonce,ciphertext,purpose)
+                VALUES ('pw',?1,1,x'01',x'02','email-password')", [&user])?;
+            db.execute("INSERT INTO email_connections VALUES ('mail',?1,'imap.example.org',993,'reader','pw')", [&user])
+        }).unwrap();
+        let config = json!({"connectionId":"mail","folders":["News"],"tag":"Weekly"});
+        assert!(service.register_email_source("Mail", "stranger", &config, DeliveryMode::Feed).is_err());
+        let email = service.register_email_source("Mail", &user, &config, DeliveryMode::Digest).unwrap();
+        let other = service.register_email_source("Daily", &user, &json!({"connectionId":"mail","folders":["Daily"]}), DeliveryMode::Feed).unwrap();
+        let (resolved, _) = service.source_poll_state(&other.id).unwrap();
+        assert_eq!(resolved["passwordSecretId"], "pw");
+        assert_eq!(resolved["folders"], json!(["Daily"]));
         let mut item = article("mail-1", "https://example.com/letter", "Weekly letter");
         item.item_kind = "email-newsletter".into();
         item.source_url = None;
@@ -193,7 +204,8 @@ mod tests {
             cursor: None,
             not_modified: false,
         }).unwrap();
-        service.set_source_summary_enabled(&source.id, &user_id, false, false).unwrap();
+        assert!(service.set_source_summary_enabled(&source.id, &user_id, false, true, Some(&[])).is_err());
+        service.set_source_summary_enabled(&source.id, &user_id, false, false, None).unwrap();
         assert!(!service.list_sources(&user_id, false).unwrap()[0].summary_enabled);
         let requeued: i64 = pool.with_connection(|connection| connection.query_row(
             "SELECT count(*) FROM jobs WHERE idempotency_key LIKE 'GenerateSummary:%:source-summary:%'", [], |row| row.get(0)

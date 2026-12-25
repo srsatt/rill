@@ -150,7 +150,7 @@ function FeedToolbar() {
       if (sort() === "Newest") return (right.dataset.publishedAt ?? "").localeCompare(left.dataset.publishedAt ?? "");
       return Number(left.dataset.rank ?? "0") - Number(right.dataset.rank ?? "0");
     });
-    if (!unreadView) updateDeck(list, rows);
+    updateDeck(list, rows);
     const items = rows.map((row) => row.parentElement === list ? row : row.closest<HTMLElement>(".infinite-feed-page")).filter((item): item is HTMLElement => item?.parentElement === list);
     const currentItems = Array.from(list.children).filter((item) => items.includes(item as HTMLElement));
     if (items.some((item, index) => currentItems[index] !== item)) for (const item of items) list.append(item);
@@ -169,7 +169,7 @@ function FeedToolbar() {
     location.reload();
   };
   return <ReadingControls filtered={unreadView} change={switchView}
-    layout={!unreadView && <DeckSwitch refresh={updateRows} />}
+    layout={<DeckSwitch refresh={updateRows} />}
     search={<label><span class="sr-only">Filter loaded stories</span><input type="search" placeholder="Search stories" value={query()} onInput={(event) => { setQuery(event.currentTarget.value); updateRows(); }} /></label>}
     filters={<>
       <label class="feed-topic"><span class="sr-only">Topic</span><select value={topic()} onChange={(event) => { setTopic(event.currentTarget.value); updateRows(); }}>{topics.map((item) => <option value={item}>{item}</option>)}</select></label>
@@ -185,9 +185,9 @@ function StoryFeedback(props: { host: HTMLElement; storyId: string; initialFavor
   const [error, setError] = createSignal(false);
   const row = props.host.closest<HTMLElement>(".story-row")!;
   const digest = row.closest<HTMLElement>(".digest-articles");
-  const swipeFeed = !unreadView && !!row.closest("[data-story-list]");
+  const feed = row.closest("[data-story-list]");
   const choose = async (feedback: string) => {
-    const markRead = (swipeFeed || digest?.hasAttribute("data-deck") === true) && mobileFeed.matches && feedback !== "favorite";
+    const markRead = ((feed && !unreadView) || !!row.closest("[data-deck]")) && mobileFeed.matches && feedback !== "favorite";
     if (busy() || (markRead && row.querySelector('.read-dot[aria-busy="true"]'))) return;
     setBusy(true);
     setError(false);
@@ -222,7 +222,7 @@ function StoryFeedback(props: { host: HTMLElement; storyId: string; initialFavor
     } catch { setError(true); }
     finally { delete row.dataset.saving; setBusy(false); }
   };
-  if (swipeFeed || digest) {
+  if (feed || digest) {
     enableSwipe(row, choose);
     enablePreview(row);
   }
@@ -289,7 +289,7 @@ function StoryReadToggle(props: { storyId: string; initialRead: boolean; host: H
     const row = props.host.closest<HTMLElement>(".story-row");
     if (!row) return;
     let timer: number | undefined;
-    const swiped = () => { setRead(true); row.dataset.read = "true"; };
+    const swiped = () => { setRead(true); row.dataset.read = "true"; delete row.dataset.hoverRead; };
     row.addEventListener("rill:swiped", swiped);
     onCleanup(() => row.removeEventListener("rill:swiped", swiped));
     const markRead = () => { if (!read() || unreadView) void toggle(); };

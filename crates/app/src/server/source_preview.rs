@@ -2,6 +2,7 @@
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct PreviewInstructions {
     item_id: Option<String>,
+    card_types: Option<Vec<String>>,
     #[serde(default)]
     prompt: String,
 }
@@ -48,6 +49,9 @@ async fn api_source_preview(
         Ok(p) => p,
         Err(response) => return response,
     };
+    if request.card_types.as_ref().is_some_and(|kinds| !rill_model_api::valid_card_kinds(kinds)) {
+        return api_error(StatusCode::BAD_REQUEST, "Select at least one valid card type without duplicates.");
+    }
     if request.prompt.chars().count() > 4000 {
         return api_error(
             StatusCode::BAD_REQUEST,
@@ -61,16 +65,21 @@ async fn api_source_preview(
     let owner = user.clone();
     let result = tokio::task::spawn_blocking(move || pool.with_connection(|db| {
         let mut query = db.prepare("SELECT ri.id,coalesce(nullif(ri.title,''),substr(ri.body_text,1,80),'Untitled'),
-            substr(coalesce(nullif(ri.body_text,''),ri.body_html,''),1,32000),ri.author,ri.source_url,si.name
+            substr(coalesce(nullif(ri.body_text,''),ri.body_html,''),1,32000),ri.author,ri.source_url,si.name,
+            si.card_types,EXISTS(SELECT 1 FROM json_each(ri.media_json) WHERE value->>'$.kind'='image')
             FROM raw_items ri JOIN source_instances si ON si.id=ri.source_instance_id
             WHERE si.id=?1 AND (si.owner_user_id=?2 OR ?3) AND ri.deleted_at IS NULL
               AND (?4 IS NULL OR ri.id=?4)
             ORDER BY ri.fetched_at DESC,ri.id LIMIT 20")?;
         query.query_map(rusqlite::params![source,owner,admin,request.item_id], |row| {
             let text: String = row.get(2)?;
+            let types: String = row.get(6)?;
             Ok((row.get::<_,String>(0)?, rill_model_api::SummaryRequest {
                 title:row.get(1)?,text,author:row.get(3)?,canonical_url:row.get(4)?,source:row.get(5)?,
-                language:None,card_input:None,custom_instruction:Some(request.prompt.trim().to_owned())
+                language:None,card_input:Some(rill_model_api::CardInput {
+                    kinds:request.card_types.clone().unwrap_or_else(|| serde_json::from_str(&types).unwrap_or_default()),
+                    has_image:row.get(7)?,
+                }),custom_instruction:Some(request.prompt.trim().to_owned())
             }))
         })?.collect::<rusqlite::Result<Vec<_>>>()
     })).await;

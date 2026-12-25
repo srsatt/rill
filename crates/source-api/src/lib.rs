@@ -207,7 +207,8 @@ impl BoundedHttpClient {
                 .send()
                 .await
                 .map_err(|error| FetchError::Request(error.without_url().to_string()))?;
-            if !response.status().is_redirection() {
+            if response.status() == StatusCode::NOT_MODIFIED || !response.status().is_redirection()
+            {
                 break response;
             }
             if redirects >= self.policy.max_redirects {

@@ -123,7 +123,15 @@ impl IngestionService {
     ) -> Result<(Value, Option<Value>), IngestionError> {
         let connection = self.pool.connection()?;
         let config: String = connection.query_row(
-            "SELECT config_json FROM source_instances WHERE id = ?1 AND enabled = 1",
+            "SELECT CASE WHEN ec.id IS NULL THEN si.config_json ELSE
+                json_set(json_remove(si.config_json,'$.connectionId'),
+                    '$.host',ec.host,'$.port',ec.port,'$.username',ec.username,
+                    '$.passwordSecretId',ec.password_secret_id) END
+             FROM source_instances si
+             LEFT JOIN email_connections ec ON ec.owner_user_id=si.owner_user_id
+                AND ec.id=json_extract(si.config_json,'$.connectionId')
+                AND si.definition_id IN (SELECT id FROM source_definitions WHERE kind='email')
+             WHERE si.id=?1 AND si.enabled=1",
             [source_id],
             |row| row.get(0),
         )?;

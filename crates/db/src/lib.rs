@@ -19,6 +19,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (3, include_str!("../../../migrations/0003_digest_delivery.sql")),
     (4, include_str!("../../../migrations/0004_topic_reading.sql")),
     (5, include_str!("../../../migrations/0005_content_cards.sql")),
+    (6, include_str!("../../../migrations/0006_source_preferences.sql")),
 ];
 
 #[derive(Debug, Error)]
@@ -297,6 +298,32 @@ mod tests {
     }
 
     #[test]
+    fn existing_mailbox_becomes_a_connection_without_changing_the_source() {
+        let db = Connection::open_in_memory().unwrap();
+        for (_, migration) in &MIGRATIONS[..5] {
+            db.execute_batch(migration).unwrap();
+        }
+        db.execute_batch(r#"
+            INSERT INTO users(id,username,role) VALUES ('u','reader','user');
+            INSERT INTO encrypted_secrets(id,owner_user_id,key_version,nonce,ciphertext,purpose)
+                VALUES ('pw','u',1,x'01',x'02','email-password');
+            INSERT INTO source_definitions(id,kind,display_name) VALUES ('imap','email','Mail');
+            INSERT INTO source_instances(id,definition_id,owner_user_id,name,visibility,visibility_scope,config_json)
+                VALUES ('src','imap','u','News','private','user:u',
+                '{"host":"imap.example.org","username":"reader","passwordSecretId":"pw","folders":["News"]}');
+        "#).unwrap();
+        db.execute_batch(MIGRATIONS[5].1).unwrap();
+        let count: i64 = db.query_row(
+            "SELECT count(*) FROM source_instances si JOIN email_connections ec
+             ON ec.id=si.config_json->>'$.connectionId' AND ec.owner_user_id=si.owner_user_id
+             WHERE si.id='src' AND ec.password_secret_id='pw' AND ec.port=993
+               AND si.config_json->>'$.passwordSecretId' IS NULL AND si.config_json->>'$.folders[0]'='News'",
+            [], |row| row.get(0),
+        ).unwrap();
+        assert_eq!(count, 1);
+    }
+
+    #[test]
     fn baseline_initializes_an_empty_database_once() {
         let mut connection = Connection::open_in_memory().unwrap();
         migrate(&mut connection).unwrap();
@@ -312,7 +339,7 @@ mod tests {
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )
             .unwrap();
-        assert_eq!(state, (5, 0, 0, 0));
+        assert_eq!(state, (6, 0, 0, 0));
     }
 
     #[test]

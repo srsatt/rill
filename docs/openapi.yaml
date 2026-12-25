@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Rill API
-  version: 0.1.0-alpha.2
+  version: 0.1.0-alpha.3
   description: Rill JSON API. Browser-session mutations require a trusted Origin and X-CSRF-Token. Supported endpoints also accept personal bearer tokens from Settings → API access.
 servers:
   - url: /api/v1
@@ -20,6 +20,12 @@ components:
       scheme: bearer
       description: Choose setup access to manage sources, streams, and digest schedules. Read-only tokens can verify the resulting configuration.
   schemas:
+    CardTypes:
+      type: array
+      uniqueItems: true
+      minItems: 1
+      maxItems: 5
+      items: { type: string, enum: [entity, text, markdown, bilingual, image] }
     Error:
       type: object
       required: [error]
@@ -136,7 +142,29 @@ paths:
       security: [{ browserSession: [] }, { personalToken: [] }]
       summary: List visible source instances and health
       responses:
-        '200': { description: Sources }
+        '200':
+          description: Visible sources and their settings
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string }
+                    name: { type: string }
+                    kind: { type: string }
+                    summaryEnabled: { type: boolean }
+                    cardTypes: { $ref: '#/components/schemas/CardTypes' }
+                    showImages: { type: boolean }
+                    deliveryMode: { type: string, enum: [auto, feed, digest] }
+                    emailFilters:
+                      type: object
+                      description: Returned only to the owner of an email source
+                      properties:
+                        folders: { type: array, items: { type: string } }
+                        sender: { type: [string, 'null'] }
+                        tag: { type: [string, 'null'] }
   /sources/rss:
     post:
       security: [{ browserSession: [], csrf: [] }, { personalToken: [] }]
@@ -144,12 +172,92 @@ paths:
       responses:
         '201': { description: Source registered }
         '400': { $ref: '#/components/responses/BadRequest' }
+  /email-connections:
+    get:
+      security: [{ browserSession: [] }, { personalToken: [] }]
+      summary: List your IMAP connections and source counts
+      description: Requires an owner session or a setup token, including for this GET request.
+      responses:
+        '200':
+          description: Connections without passwords
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, host, port, username, sources]
+                  properties:
+                    id: { type: string }
+                    host: { type: string }
+                    port: { type: integer }
+                    username: { type: string }
+                    sources: { type: integer, minimum: 0 }
+    post:
+      security: [{ browserSession: [], csrf: [] }, { personalToken: [] }]
+      summary: Store an encrypted IMAP login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [host, username, password]
+              properties:
+                host: { type: string }
+                port: { type: integer, minimum: 1, maximum: 65535, default: 993 }
+                username: { type: string }
+                password: { type: string, writeOnly: true }
+      responses:
+        '201':
+          description: Saved connection
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string }
+  /email-connections/{id}:
+    delete:
+      security: [{ browserSession: [], csrf: [] }, { personalToken: [] }]
+      summary: Remove an unused connection and its password
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Connection removed }
+        '409': { description: Connection unavailable or in use }
   /sources/email:
     post:
       security: [{ browserSession: [], csrf: [] }, { personalToken: [] }]
-      summary: Create an IMAP newsletter source with encrypted password
+      summary: Create an email source using a saved connection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, connectionId]
+              properties:
+                name: { type: string }
+                connectionId: { type: string }
+                folders: { type: array, items: { type: string }, maxItems: 32, default: [INBOX] }
+                sender: { type: string, format: email }
+                tag: { type: string, maxLength: 128 }
+                markAsRead: { type: boolean, default: false }
+                pollIntervalSeconds: { type: integer, minimum: 60, default: 900 }
+                deliveryMode: { type: string, enum: [auto, feed, digest] }
       responses:
-        '201': { description: Source registered }
+        '201':
+          description: New source, with an ID distinct from the connection ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, visibilityScope]
+                properties:
+                  id: { type: string }
+                  visibilityScope: { type: string }
         '400': { $ref: '#/components/responses/BadRequest' }
   /sources/telegram:
     post:
@@ -157,6 +265,43 @@ paths:
       summary: Subscribe to a public Telegram channel by username
       responses:
         '201': { description: Shared channel source and subscription created }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /sources/{sourceId}/processing-prompt:
+    post:
+      security: [{ browserSession: [], csrf: [] }, { personalToken: [] }]
+      summary: Save source processing instructions
+      parameters:
+        - { name: sourceId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prompt]
+              properties:
+                prompt: { type: string, maxLength: 4000 }
+      responses:
+        '204': { description: Saved }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /sources/{sourceId}/summary-enabled:
+    post:
+      security: [{ browserSession: [], csrf: [] }, { personalToken: [] }]
+      summary: Save AI summary and card settings
+      parameters:
+        - { name: sourceId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+                cardTypes: { $ref: '#/components/schemas/CardTypes' }
+      responses:
+        '204': { description: Saved }
         '400': { $ref: '#/components/responses/BadRequest' }
   /sources/{sourceId}/preview:
     post:
@@ -173,9 +318,40 @@ paths:
               additionalProperties: false
               properties:
                 itemId: { type: string }
+                cardTypes: { $ref: '#/components/schemas/CardTypes' }
                 prompt: { type: string, maxLength: 4000 }
       responses:
-        '200': { description: Recent samples or a transient summary with tags and inclusion }
+        '200':
+          description: Recent samples without itemId, or a transient model result with itemId
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        title: { type: string }
+                        text: { type: string }
+                        url: { type: [string, 'null'] }
+                  - type: object
+                    required: [summary, include, tags, presentation]
+                    properties:
+                      summary: { type: string }
+                      include: { type: boolean }
+                      tags: { type: array, items: { type: string } }
+                      presentation:
+                        type: [object, 'null']
+                        required: [version, card]
+                        properties:
+                          version: { const: 1 }
+                          card:
+                            type: object
+                            required: [kind]
+                            properties:
+                              kind: { type: string, enum: [entity, text, markdown, bilingual, image] }
         '400': { description: Invalid prompt or unavailable AI configuration }
         '404': { description: Sample unavailable }
         '502': { description: Summary model failed }
@@ -271,6 +447,9 @@ paths:
       security: [{ browserSession: [] }, { personalToken: [] }]
       summary: Rank one stream
       parameters:
+        - { name: unread, in: query, schema: { type: boolean, default: false } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 25 } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, maximum: 100, default: 0 } }
         - { name: slug, in: path, required: true, schema: { type: string } }
       responses:
         '200': { description: Ranked stories }

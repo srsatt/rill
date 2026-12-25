@@ -58,7 +58,12 @@ impl IngestionService {
              si.summary_enabled, sh.last_success_at,\n\
              coalesce(sh.consecutive_failures, 0), sh.last_error_message,
              CASE WHEN sd.kind IN ('email','push') THEN si.delivery_mode ELSE 'feed' END,
-             EXISTS(SELECT 1 FROM source_image_permissions WHERE user_id=?1 AND source_id=si.id)\n\
+             EXISTS(SELECT 1 FROM source_image_permissions WHERE user_id=?1 AND source_id=si.id),
+             si.card_types,
+             CASE WHEN sd.kind='email' AND si.owner_user_id=?1 THEN json_object(
+                'folders',CASE WHEN json_array_length(si.config_json,'$.folders')>0 THEN si.config_json->'$.folders'
+                               ELSE json_array(coalesce(si.config_json->>'$.mailbox','INBOX')) END,
+                'sender',si.config_json->>'$.sender','tag',si.config_json->>'$.tag') END\n\
              FROM source_instances si JOIN source_definitions sd ON sd.id = si.definition_id\n\
              LEFT JOIN source_subscriptions ss ON ss.source_instance_id=si.id AND ss.user_id=?1
              LEFT JOIN source_health sh ON sh.source_instance_id = si.id\n\
@@ -82,6 +87,8 @@ impl IngestionService {
                 last_error_message: row.get(11)?,
                 delivery_mode: row.get(12)?,
                 show_images: row.get(13)?,
+                card_types: serde_json::from_str(&row.get::<_, String>(14)?).unwrap_or_default(),
+                email_filters: row.get::<_, Option<String>>(15)?.and_then(|value| serde_json::from_str(&value).ok()),
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
@@ -100,10 +107,14 @@ impl IngestionService {
         Ok(())
     }
 
-    pub fn set_source_summary_enabled(&self, source_id: &str, user_id: &str, is_admin: bool, enabled: bool) -> Result<(), IngestionError> {
+    pub fn set_source_summary_enabled(&self, source_id: &str, user_id: &str, is_admin: bool, enabled: bool, card_types: Option<&[String]>) -> Result<(), IngestionError> {
+        if card_types.is_some_and(|types| !rill_model_api::valid_card_kinds(types)) {
+            return Err(IngestionError::Invalid("Select at least one valid card type without duplicates".into()));
+        }
+        let card_types = card_types.map(|types| json!(types).to_string());
         let mut connection = self.pool.connection()?;
         let transaction = connection.transaction()?;
-        if transaction.execute("UPDATE source_instances SET summary_enabled=?3, updated_at=unixepoch() WHERE id=?1 AND (?4 OR owner_user_id=?2)", params![source_id, user_id, enabled, is_admin])? == 0 {
+        if transaction.execute("UPDATE source_instances SET summary_enabled=?3, card_types=coalesce(?5,card_types), updated_at=unixepoch() WHERE id=?1 AND (?4 OR owner_user_id=?2)", params![source_id, user_id, enabled, is_admin, card_types])? == 0 {
             return Err(IngestionError::Invalid("source is not editable".into()));
         }
         let documents = {

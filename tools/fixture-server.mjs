@@ -74,8 +74,16 @@ createServer(async (request, response) => {
   if (request.url === "/v1/chat/completions") {
     let raw = "";
     for await (const chunk of request) raw += chunk;
-    const prompt = JSON.parse(raw || "{}").messages?.at(-1)?.content ?? "";
+    const messages = JSON.parse(raw || "{}").messages ?? [];
+    const prompt = messages.at(-1)?.content ?? "";
     let content = `Fixture summary ${createHash("sha256").update(prompt).digest("hex").slice(0, 8)} reports a concrete change with deterministic implementation detail.`;
+    if (prompt.startsWith("Summarize this article")) {
+      const system = messages[0]?.content ?? "";
+      const presentation = system.includes("#/$defs/text") && !system.includes("#/$defs/markdown")
+        ? { version: 1, card: { kind: "text", text: prompt.split("\nText:\n").at(-1) } }
+        : null;
+      content = JSON.stringify({ include: true, summary: content, tags: ["technology"], presentation });
+    }
     if (prompt.startsWith("Stream: ")) {
       const candidates = JSON.parse(prompt.split("\nCandidates JSON:\n").at(-1));
       content = JSON.stringify({ requestId: "fixture-chat-rank", ranked: candidates.reverse().map((candidate) => ({ storyId: candidate.storyId, score: 0.9 })) });

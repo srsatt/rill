@@ -1,4 +1,4 @@
-# Rill v0.1.0-alpha.2 — draft release notes
+# Rill v0.1.0-alpha.3 — draft release notes
 
 ## Database compatibility
 
@@ -7,9 +7,23 @@ candidate starts a new migration history. Keep a verified backup and the
 matching executable for the old database. Use a separate, empty database path
 for this candidate. See the [restore instructions](deployment.md#restore).
 
-Databases already using the new baseline through migration 4 can apply
-migration 5. Existing stories keep their original content. The migration
-does not send them to a model.
+Databases on the new baseline can apply migrations 5 and 6 in order.
+For v0.1.0-alpha.2 databases already at migration 5, only migration 6 is
+needed. It moves existing IMAP logins into reusable private connections
+and preserves source IDs, schedules and polling cursors. All five card types
+start enabled. Migration leaves existing stories intact and makes no model calls.
+
+## New in alpha.3
+
+- Connect a mailbox once and create separate sources by folder, sender or
+  IMAP keyword. Each source tracks its own progress.
+- Use Deck in both All and Unread on mobile. Swiping left dislikes a story
+  and swiping right likes it. Both mark it read.
+- Choose allowed card types in each source’s AI tab and preview the model’s
+  JSON response before saving. Saving summary settings queues reprocessing.
+- Keep the cached ETag when an RSS feed replies with an empty HTTP 304.
+- Discover these interfaces through the updated [API index](../llms.txt),
+  [API guide](api.md) and [OpenAPI document](openapi.yaml).
 
 ## Reading changes
 

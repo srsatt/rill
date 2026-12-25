@@ -16,9 +16,9 @@ Email and push source creation accept an optional `deliveryMode`. To change it l
 | `feed` | Keep all articles in Feed without showing an imported edition. |
 | `digest` | Show each message or push as an edition, including one-story issues. Its stories also remain in Feed. |
 
-Send `POST /api/v1/sources/{source_id}/preview` with `{}` to list up to 20 recent raw samples for a source you manage. Send `{"itemId":"…","prompt":"…"}` to test up to 4,000 characters of draft instructions on the selected sample. Only the test request sends the sample to the configured summary model. It returns the model’s summary, tags and inclusion decision without saving the draft or running the ingestion pipeline. A separate decision model can still affect final inclusion during ingestion.
+Send `POST /api/v1/sources/{source_id}/preview` with `{}` to list up to 20 recent raw samples for a source you manage. Send `{"itemId":"…","prompt":"…"}` to test up to 4,000 characters of draft instructions on the selected sample. Only the test request sends the sample to the configured summary model. Optionally send `cardTypes` to try a draft selection. It returns the model’s summary, tags, inclusion decision and validated `presentation` (or `null`) without saving the draft or running the ingestion pipeline. A separate decision model can still affect final inclusion during ingestion.
 
-Use `POST /api/v1/sources/{source_id}/images` with `{"enabled":true}` to allow HTTPS images in full articles for this reader. The permission defaults to off. Images load directly from their hosts, which can see the reader’s IP address. For an article shared by several accessible sources, enabling any of them permits images. Summaries remain text and Markdown only.
+Use `POST /api/v1/sources/{source_id}/images` with `{"enabled":true}` to allow HTTPS images in full articles for this reader. The permission defaults to off. Images load directly from their hosts, which can see the reader’s IP address. For an article shared by several accessible sources, enabling any of them permits images. Image cards also follow this permission in previews and full stories.
 
 RSS and Telegram deliver stories to Feed. A scheduled topic digest can draw from all matching stories, including stories also found in original newsletters. A source schedule is an optional additional selection, independent of how the originals arrive.
 
@@ -52,7 +52,7 @@ In Sources, open a source to schedule its own edition. In Settings → Streams, 
 
 `GET /api/v1/digest-schedules` lists schedules. `POST /api/v1/digest-schedules` creates or updates one using `{"streamSlug":"technology","cron":"0 8,18 * * *","timezone":"Europe/Berlin","topN":5}`. For a source edition, replace `streamSlug` with `sourceId` from the sources API. Supply exactly one of these fields. Each source has its own schedule and limit. Use `topN: 0` for all available articles. `DELETE /api/v1/digest-schedules/{id}` pauses it without deleting editions; saving it again resumes it. `GET /api/v1/digests` lists scheduled editions and `GET /api/v1/digests/imported` lists source collections.
 
-The stream feed accepts `?unread=true` to filter before pagination. Reading an article and marking it read are separate actions.
+The stream feed accepts `?unread=true` to filter before pagination. Reading an article and marking it read are separate actions. Mobile Feed offers List and Deck in both All and Unread. Layout is stored locally. In Deck, swipe left to dislike or right to like. Both actions send feedback with `markRead: true`. When paginating Unread, count only loaded stories that are still unread toward the next offset.
 
 ## Authentication and request safety
 
@@ -95,7 +95,7 @@ on supported routes need neither a browser cookie nor CSRF headers.
 | Access | Allowed operations |
 | --- | --- |
 | Read only (`read`) | Read accessible feeds, search results, stories, streams, sources, digests, and schedules. |
-| Read and manage (`setup`) | Read the same data and manage sources, streams, and digest schedules within the owning account's permissions. |
+| Read and manage (`setup`) | Read the same data, list and manage email connections, preview source prompts, and manage sources, streams and digest schedules within the owning account's permissions. |
 
 Administration, account preferences, feedback, read state, reader devices,
 and token management require their existing session types. Publishing to a
@@ -128,7 +128,7 @@ including `id`, `name`, `scope`, `createdAt`, `expiresAt`, and `revokedAt`.
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET /api/v1/sources` | List visible sources and their health. |
+| `GET /api/v1/sources` | List visible sources, health, `summaryEnabled`, `cardTypes`, `showImages` and `deliveryMode`. Email owners also see `emailFilters` with `folders`, `sender` and `tag`. |
 | `POST /api/v1/sources/quick-add` | Add a detected source with JSON `{"input":"URL or @channel"}`. |
 | `POST /api/v1/sources/rss` | Add RSS/Atom with JSON `name`, `url`, optional `shared`, and optional `pollIntervalSeconds`. |
 | `GET /api/v1/sources/catalog` | List the optional feed catalog. |
@@ -137,7 +137,7 @@ including `id`, `name`, `scope`, `createdAt`, `expiresAt`, and `revokedAt`.
 | `POST /api/v1/sources/{source_id}/name` | Rename a source with JSON `{"name":"..."}`. |
 | `POST /api/v1/sources/{source_id}/poll` | Queue a fetch. |
 | `POST /api/v1/sources/{source_id}/enabled` | Set subscription/source state with JSON `{"enabled":true}` or `false`. |
-| `POST /api/v1/sources/{source_id}/summary-enabled` | Enable or disable AI summaries using JSON `{"enabled":true}` or `false`. Filtering instructions can still use AI. |
+| `POST /api/v1/sources/{source_id}/summary-enabled` | Send `{"enabled":true,"cardTypes":["entity","markdown"]}`. Omit `cardTypes` to keep the current selection. Filtering instructions can still use AI. |
 | `POST /api/v1/sources/{source_id}/processing-prompt` | Set processing instructions with JSON `{"prompt":"..."}`. |
 | `DELETE /api/v1/sources/{source_id}` | Remove the source or subscription. |
 | `GET /api/v1/preferences` | Read the current reader's preferences. |
@@ -148,8 +148,37 @@ including `id`, `name`, `scope`, `createdAt`, `expiresAt`, and `revokedAt`.
 | `DELETE /api/v1/streams/{slug}` | Delete a stream. |
 
 `POST /api/v1/sources/telegram` accepts `{"username":"channelname"}`.
-`POST /api/v1/sources/email` configures an IMAP mailbox; it requires a master
-key. Never include a real mailbox password in a prompt or example.
+
+### Email
+
+All connection endpoints, including the list, require the owner's browser session or a `setup` token. Use a secure credential store or the Rill UI to enter a mailbox password. Never paste passwords into an agent conversation.
+
+1. Save a private connection with `POST /api/v1/email-connections` using `host`, `port` (default 993), `username` and `password`. Rill requires a master key for encrypted storage. The response contains the connection ID. Saving does not test the login.
+2. Use `GET /api/v1/email-connections` to list your connections. Each result contains `id`, `host`, `port`, `username` and `sources` (the number of linked sources). Passwords are never returned.
+3. Create each source via `POST /api/v1/sources/email`. For example, send `{"connectionId":"…","name":"Science weekly","folders":["INBOX","News"],"sender":"science@example.org","tag":"Weekly","deliveryMode":"digest"}`. The response contains the new source’s `id` and `visibilityScope`. Use that `id` for delivery, AI and schedule settings. The legacy combined request with credentials still works.
+4. Remove a connection and its password with `DELETE /api/v1/email-connections/{id}` after removing its sources.
+
+Folders match any listed mailbox (default INBOX). Use folder names for Gmail labels. A sender matches the exact From address, ignoring case. A tag matches one IMAP keyword. Both filters are optional and both must match when supplied. Each source polls independently and can match the same email. `markAsRead` defaults to false and marks matching mail seen on the server. `pollIntervalSeconds` defaults to 900 with a minimum of 60. Deleting a source preserves its connection. Deleting a connection while it still has sources returns `409`.
+
+### Story cards
+
+Use `POST /api/v1/sources/{source_id}/preview` with a sample ID, draft `prompt` and optional `cardTypes`. For example, a successful preview with `["text"]` can return the following JSON.
+
+```json
+{
+  "include": true,
+  "summary": "The library now supports offline search.",
+  "tags": ["technology", "search", "offline"],
+  "presentation": {
+    "version": 1,
+    "card": {"kind": "text", "text": "The library now supports offline search."}
+  }
+}
+```
+
+A preview leaves the source unchanged. Save the selected types with `POST /api/v1/sources/{source_id}/summary-enabled` and instructions with `POST /api/v1/sources/{source_id}/processing-prompt`. The client supplies the allowed types. The model supplies the card.
+
+Each source allows a nonempty selection of `entity`, `text`, `markdown`, `bilingual` and `image`. All five start enabled. Saving the summary settings queues existing documents for reprocessing. The model chooses one allowed type for each story in the JSON `presentation` field. Shared documents use the intersection of enabled source choices. Missing, invalid or incompatible cards fall back to the summary and original. Image cards require an available image and reader permission to display it.
 
 ## Administration and devices
 

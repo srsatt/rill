@@ -6,10 +6,11 @@ RSS/Atom sources can be created through the API or `rill sources add-rss`.
 Conditional ETag/Last-Modified requests, stable entry IDs, bounded responses,
 and OPML parsing are native Rust.
 
-Email sources are created through `POST /api/v1/sources/email`. Rill stores the
-password in encrypted secret storage, connects with IMAP/Rustls, advances a UID
-cursor, bounds RFC822 size, parses text/HTML MIME, and retains List-Unsubscribe
-metadata. One source represents one mailbox/account configuration.
+Connect a mailbox once, then add [email sources](api.md#email) for different
+folders, sender addresses or IMAP keywords. Rill stores one encrypted password
+per connection. Each source keeps its own folder UID cursors, delivery mode and
+AI settings. Rill uses IMAP over TLS, bounds RFC822 size, parses text and HTML
+MIME, and retains List-Unsubscribe metadata.
 
 Telegram needs no user-client credentials. Add a public channel username from
 Sources, or ask an admin to configure the teloxide bot and bind it through the

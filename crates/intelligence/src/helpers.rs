@@ -13,13 +13,24 @@ pub(crate) struct StoredDocument {
     has_image: bool,
 }
 
+type SummarySetting = (String, bool, Option<String>);
+
 impl StoredDocument {
-    fn card_json(&self, presentation: Option<serde_json::Value>) -> Option<String> {
-        let value = presentation.filter(rill_model_api::valid_card)?;
-        let card = &value["card"];
-        if card["kind"] == "image" && !self.has_image {
-            return None;
+    fn card_input(&self, settings: &[SummarySetting]) -> rill_model_api::CardInput {
+        let mut kinds: Vec<String> = rill_model_api::CARD_KINDS.into_iter().map(String::from).collect();
+        // A shared document has a single presentation, so every enabled source must allow it.
+        for (_, enabled, types) in settings {
+            if *enabled && let Some(types) = types {
+                let allowed = serde_json::from_str::<Vec<String>>(types).unwrap_or_default();
+                kinds.retain(|kind| allowed.contains(kind));
+            }
         }
+        rill_model_api::CardInput { has_image: self.has_image, kinds }
+    }
+
+    fn card_json(&self, presentation: Option<serde_json::Value>, input: &rill_model_api::CardInput) -> Option<String> {
+        let value = presentation.filter(|value| input.allows(value))?;
+        let card = &value["card"];
         if let Some(sentences) = card["sentences"].as_array() {
             let mut rest = self.body_text.as_str();
             for sentence in sentences {
@@ -48,13 +59,13 @@ fn document_source_prompts(connection: &rusqlite::Connection, document_id: &str)
     rows.collect()
 }
 
-fn document_summary_settings(connection: &rusqlite::Connection, document_id: &str) -> rusqlite::Result<Vec<(String, bool)>> {
+fn document_summary_settings(connection: &rusqlite::Connection, document_id: &str) -> rusqlite::Result<Vec<SummarySetting>> {
     let mut statement = connection.prepare(
-        "SELECT DISTINCT coalesce(dc.source_instance_id, ''), coalesce(si.summary_enabled, 1)
+        "SELECT DISTINCT coalesce(dc.source_instance_id, ''), coalesce(si.summary_enabled, 1), si.card_types
          FROM document_curators dc LEFT JOIN source_instances si ON si.id=dc.source_instance_id
          WHERE dc.document_id=?1 ORDER BY dc.source_instance_id",
     )?;
-    statement.query_map([document_id], |row| Ok((row.get(0)?, row.get(1)?)))?.collect()
+    statement.query_map([document_id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?.collect()
 }
 
 fn document_user_prompts(connection: &rusqlite::Connection, document_id: &str) -> rusqlite::Result<Vec<(String, String, String, String)>> {

@@ -67,16 +67,32 @@ export function SourcePanel(props: { page: Pick<SourcesPageModel, "emailAvailabl
         <details class="source-method" data-source-method="email">
           <summary><span>Email newsletters<small>IMAP mailbox</small></span></summary>
           <div class="source-method-body">{props.page.emailAvailable ? (
-          <form id="email-create" class="admin-form">
-            <label>Name <input name="name" required /></label>
-            <label>IMAP host <input name="host" required /></label>
-            <label>Port <input name="port" type="number" value="993" min="1" max="65535" required /></label>
-            <label>Username <input name="username" autocomplete="username" required /></label>
-            <label>Password <input name="password" type="password" autocomplete="current-password" required /></label>
-            <label>Folders, comma separated <input name="folders" value="INBOX" /></label>
-            <label class="checkbox-label"><input name="markAsRead" type="checkbox" /> Mark imported mail seen</label>
-            <button type="submit" class="primary-action">Add mailbox</button>
-          </form>
+          <>
+            <form id="email-connect" class="admin-form" hidden>
+              <h3>Connect a mailbox</h3>
+              <p class="field-help">Save one login for all the newsletters in this mailbox.</p>
+              <label>IMAP host <input name="host" placeholder="imap.example.com" required /></label>
+              <label>Port <input name="port" type="number" value="993" min="1" max="65535" required /></label>
+              <label>Username <input name="username" autocomplete="username" required /></label>
+              <label>Password <input name="password" type="password" autocomplete="current-password" required /></label>
+              <button type="submit" class="primary-action">Save connection</button>
+              <button type="button" class="ghost" id="email-cancel" hidden>Use saved connection</button>
+            </form>
+            <form id="email-create" class="admin-form" hidden>
+              <label>Mailbox <select name="connectionId" required /></label>
+              <div class="form-actions">
+                <button type="button" class="ghost" id="email-add">Connect another mailbox</button>
+                <button type="button" class="ghost" id="email-remove" hidden>Remove connection</button>
+              </div>
+              <label>Source name <input name="name" placeholder="Weekly technology news" required /></label>
+              <label>Folders or Gmail labels <input name="folders" value="INBOX" required /></label>
+              <small>Separate folders with commas. A message in any of them must match all filters below.</small>
+              <label>Sender address (optional) <input name="sender" type="email" placeholder="weekly@example.com" /></label>
+              <label>IMAP keyword (optional) <input name="tag" placeholder="Newsletters" maxlength="128" /></label>
+              <label class="checkbox-label"><input name="markAsRead" type="checkbox" /> Mark matching mail seen</label>
+              <button type="submit" class="primary-action">Add email source</button>
+            </form>
+          </>
           ) : <p>Configure RILL_MASTER_KEY to enable encrypted credentials.</p>}</div>
         </details>
         <details class="source-method" data-source-method="telegram">

@@ -35,10 +35,11 @@ pub struct EmbeddingOutput {
 #[derive(Debug, Clone)]
 pub struct CardInput {
     pub has_image: bool,
+    pub kinds: Vec<String>,
 }
 
 mod cards;
-pub use cards::valid_card;
+pub use cards::{CARD_KINDS, valid_card, valid_card_kinds};
 
 #[derive(Debug, Clone)]
 pub struct SummaryRequest {

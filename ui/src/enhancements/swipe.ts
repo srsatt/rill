@@ -12,7 +12,7 @@ export function enableSwipe(row: HTMLElement, choose: (action: "like" | "dislike
   };
   row.addEventListener("pointerdown", event => {
     if (!event.isPrimary) { reset(); return; }
-    if (!row.closest("[data-story-list], [data-deck]") || !mobileFeed.matches || event.pointerType !== "touch" || row.dataset.saving ||
+    if (!row.closest("[data-story-list][data-unread=false], [data-deck]") || !mobileFeed.matches || event.pointerType !== "touch" || row.dataset.saving ||
         (event.target as Element).closest("button, input, summary, pre, table, .article-body")) return;
     start = event;
   });

@@ -1458,7 +1458,7 @@ input[type="checkbox"]:checked:not([role="switch"]), input[type="radio"]:checked
   .edition-filters label { justify-content: center; }
   .feed-page-header .feed-filter-panel { inset-inline: auto 0; width: min(23rem, calc(100vw - 2rem)); }
   .feed-page-header .feed-search-toggle .feed-filter-panel { inset-inline-end: -3.25rem; }
-  [data-story-list][data-unread="false"] .story-row, .digest-articles[data-deck] .story-row {
+  [data-story-list][data-unread="false"] .story-row, [data-deck] .story-row {
     touch-action: pan-y pinch-zoom;
     overflow: clip;
   }
@@ -1540,7 +1540,7 @@ svg.stream-dot { background: transparent; color: var(--stream-marker, hsl(var(--
 .source-name-form label { flex: 1; min-inline-size: 0; }
 .source-name-form input { width: 100%; font-size: 1.125rem; font-weight: 600; text-overflow: ellipsis; border: 1px solid hsl(var(--rill-border)); padding-inline: .625rem; min-height: 2.75rem; border-radius: .375rem; }
 .source-name-form button { white-space: nowrap; padding-inline: .75rem; }
-#source-dialog .source-editor [hidden], .deck-switch, button.deck-preview { display: none; }
+#source-dialog #source-wizard [hidden], #source-dialog .source-editor [hidden], .deck-switch, button.deck-preview { display: none; }
 .source-editor .settings-tabs { margin: 0; }
 .source-editor .settings-tabs button { flex: 1; }
 .source-editor [role="tabpanel"] { margin-top: 1rem; min-width: 0; }
@@ -1550,6 +1550,10 @@ svg.stream-dot { background: transparent; color: var(--stream-marker, hsl(var(--
 .source-editor small { display: block; color: hsl(var(--rill-muted-foreground)); font-weight: 400; line-height: 1.5; }
 .source-editor [role="status"]:empty { display: none; }
 .source-editor button { min-height: 2.75rem; }
+.source-card-types { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .25rem .75rem; min-width: 0; }
+.source-card-types legend { font-weight: 600; margin-bottom: .375rem; }
+.source-card-types .checkbox-label { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; }
+.source-card-types + small { color: var(--muted-foreground); }
 .source-editor .source-settings > button, .prompt-preview button { justify-self: start; }
 #source-dialog .source-editor .source-settings { border-top: 0; padding: 0; }
 #source-dialog .source-editor .source-processing-field { gap: .375rem; }

@@ -128,6 +128,12 @@ impl IngestionService {
         } else {
             connection.transaction()?
         };
+        if matches!(mode, SourceRegistrationMode::Email(_))
+            && !transaction.query_row(
+                "SELECT EXISTS(SELECT 1 FROM email_connections WHERE id=?1 AND owner_user_id=?2)",
+                params![config.get("connectionId").and_then(Value::as_str), owner_user_id], |row| row.get::<_, bool>(0))? {
+            return Err(IngestionError::Invalid("Unknown email connection".into()));
+        }
         if deduplicate {
             let url = config.get("url").and_then(Value::as_str).ok_or_else(|| IngestionError::Invalid("feed URL is required".into()))?;
             let existing: Option<(String, String)> = transaction.query_row(

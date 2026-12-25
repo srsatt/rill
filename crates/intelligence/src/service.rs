@@ -44,7 +44,7 @@ impl IntelligenceService {
         }
         let result = tokio::time::timeout(std::time::Duration::from_secs(30), self.summary.summarize(request))
             .await.map_err(|_| IntelligenceError::Invalid("Model timed out. Try again.".into()))??;
-        Ok(serde_json::json!({"summary":result.text, "include":result.include,
+        Ok(serde_json::json!({"summary":result.text, "presentation":result.presentation, "include":result.include,
             "tags":result.tags.into_iter().map(|tag| tag.label).collect::<Vec<_>>()}))
     }
 
@@ -52,9 +52,10 @@ impl IntelligenceService {
         let document = self.load_document(document_id)?;
         let source_instructions = self.source_processing_instructions(document_id)?;
         let summary_settings = self.pool.with_connection(|connection| document_summary_settings(connection, document_id))?;
+        let card_input = document.card_input(&summary_settings);
         let local_summary = rill_model_api::ExtractiveSummaryProvider;
         let default_enabled = source_instructions.is_empty() || source_instructions.iter().any(|(id, prompt)|
-            prompt.is_empty() && summary_settings.iter().find(|(source_id, _)| source_id == id).is_none_or(|(_, enabled)| *enabled)
+            prompt.is_empty() && summary_settings.iter().find(|(source_id, _, _)| source_id == id).is_none_or(|(_, enabled, _)| *enabled)
         );
         let summary: &dyn SummaryProvider = if default_enabled {
             self.summary.as_ref()
@@ -63,7 +64,7 @@ impl IntelligenceService {
         };
         let has_unprompted_source = source_instructions.iter().any(|(_, prompt)| prompt.is_empty());
         let request = |custom_instruction: Option<String>| SummaryRequest {
-            card_input: Some(rill_model_api::CardInput { has_image: document.has_image }),
+            card_input: Some(card_input.clone()),
             title: document.title.clone(),
             source: document.publisher.clone(),
             author: document.author.clone(),
@@ -85,7 +86,7 @@ impl IntelligenceService {
             .iter()
             .filter(|(_, prompt)| !prompt.is_empty())
         {
-            let enabled = summary_settings.iter().find(|(id, _)| id == source_id).is_none_or(|(_, enabled)| *enabled);
+            let enabled = summary_settings.iter().find(|(id, _, _)| id == source_id).is_none_or(|(_, enabled, _)| *enabled);
             let source_summary: &dyn SummaryProvider = if enabled { self.summary.as_ref() } else { &local_summary };
             let mut response = source_summary
                 .summarize(request(Some(prompt.clone())))
@@ -144,7 +145,7 @@ impl IntelligenceService {
                 "summary provider returned empty text".into(),
             ));
         }
-        let card = document.card_json(response.presentation);
+        let card = document.card_json(response.presentation, &card_input);
         let identity = selected_identity;
         let mut topics = normalize_topics(response.tags);
         let decision = self.classify_document(&document, "document", None).await?;
@@ -217,7 +218,7 @@ impl IntelligenceService {
             }
             transaction.commit()
         })?;
-        if summary_settings.is_empty() || summary_settings.iter().any(|(_, enabled)| *enabled) {
+        if summary_settings.is_empty() || summary_settings.iter().any(|(_, enabled, _)| *enabled) {
             self.process_user_presentations(&document, None).await?;
         }
         self.invalidate_recommendations(None)?;
@@ -304,6 +305,7 @@ impl IntelligenceService {
         let source_instructions = self.pool.with_connection(|connection| document_source_prompts(connection, &document.id))?;
         let summary_settings = self.pool.with_connection(|connection| document_summary_settings(connection, &document.id))?;
         let identity = self.summary.identity();
+        let card_input = document.card_input(&summary_settings);
         let mut presentations = Vec::with_capacity(users.len());
         for (user_id, user_prompt, language, _) in &users {
             if only_user.is_some_and(|user| user != user_id) { continue; }
@@ -343,7 +345,7 @@ impl IntelligenceService {
                 canonical_url: document.canonical_url.clone(),
                 language: document.language.clone(),
                 text: bounded_text(&document.body_text, 32_000),
-                card_input: Some(rill_model_api::CardInput { has_image: document.has_image }),
+                card_input: Some(card_input.clone()),
                 custom_instruction: Some(bounded_text(&custom_instruction, 8_000)),
             }).await?;
             response.include = if user_prompt.is_empty() && language.is_empty() { true } else {
@@ -355,7 +357,7 @@ impl IntelligenceService {
                     "summary provider returned empty user presentation".into(),
                 ));
             }
-            presentations.push((user_id.clone(), response.include, text, topic, document.card_json(response.presentation)));
+            presentations.push((user_id.clone(), response.include, text, topic, document.card_json(response.presentation, &card_input)));
         }
         self.pool.with_connection(|connection| {
             let transaction = connection.unchecked_transaction()?;

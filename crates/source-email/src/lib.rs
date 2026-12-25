@@ -27,6 +27,10 @@ pub struct EmailAccountConfig {
     pub folders: Vec<String>,
     #[serde(default)]
     pub mark_as_read: bool,
+    #[serde(default)]
+    pub sender: String,
+    #[serde(default)]
+    pub tag: String,
     pub password_secret_id: String,
     #[serde(default = "default_poll_seconds")]
     pub poll_interval_seconds: u64,
@@ -41,6 +45,8 @@ pub struct EmailCursor {
     pub highest_uid: u32,
     #[serde(default)]
     pub folders: BTreeMap<String, u32>,
+    #[serde(default)]
+    pub uid_validity: BTreeMap<String, u32>,
 }
 
 #[derive(Debug, Error)]
@@ -122,21 +128,30 @@ impl ImapEmailGateway {
             if items.len() >= limit.min(500) {
                 break;
             }
-            session
+            let mailbox = session
                 .select(&folder)
                 .await
                 .map_err(|error| EmailError::Imap(error.to_string()))?;
-            let previous_uid = cursor
-                .folders
-                .get(&folder)
-                .copied()
-                .unwrap_or(cursor.highest_uid);
+            let reset = mailbox.uid_validity.is_some_and(|validity| {
+                next_cursor
+                    .uid_validity
+                    .insert(folder.clone(), validity)
+                    .is_some_and(|old| old != validity)
+            });
+            let previous_uid = if reset {
+                0
+            } else if cursor.folders.is_empty() {
+                cursor.highest_uid
+            } else {
+                cursor.folders.get(&folder).copied().unwrap_or_default()
+            };
             let start = previous_uid.saturating_add(1).max(1);
             let mut uids = session
-                .uid_search(format!("UID {start}:*"))
+                .uid_search(search_criteria(config, start))
                 .await
                 .map_err(|error| EmailError::Imap(error.to_string()))?
                 .into_iter()
+                .filter(|uid| *uid > previous_uid)
                 .collect::<Vec<_>>();
             uids.sort_unstable();
             uids.truncate(limit.min(500).saturating_sub(items.len()));
@@ -146,6 +161,7 @@ impl ImapEmailGateway {
                     .uid_fetch(uid.to_string(), "(UID RFC822.SIZE BODY.PEEK[])")
                     .await
                     .map_err(|error| EmailError::Imap(error.to_string()))?;
+                let mut matched = false;
                 while let Some(fetch) = fetches
                     .try_next()
                     .await
@@ -162,13 +178,15 @@ impl ImapEmailGateway {
                     if body.len() > self.maximum_message_bytes {
                         return Err(EmailError::TooLarge(self.maximum_message_bytes));
                     }
-                    if let Some(item) = parse_message(body, actual_uid, &folder) {
+                    if let Some(item) = filtered_message(body, actual_uid, &folder, &config.sender)
+                    {
+                        matched = true;
                         items.push(item);
                     }
                     highest_uid = highest_uid.max(actual_uid);
                 }
                 drop(fetches);
-                if config.mark_as_read {
+                if matched && config.mark_as_read {
                     let mut stored = session
                         .uid_store(uid.to_string(), "+FLAGS.SILENT (\\Seen)")
                         .await
@@ -216,7 +234,21 @@ impl EmailGateway for ImapEmailGateway {
 }
 
 pub fn parse_message(body: &[u8], uid: u32, mailbox: &str) -> Option<RawSourceItem> {
+    filtered_message(body, uid, mailbox, "")
+}
+
+fn filtered_message(body: &[u8], uid: u32, mailbox: &str, sender: &str) -> Option<RawSourceItem> {
     let message = MessageParser::default().parse(body)?;
+    if !sender.is_empty()
+        && !message
+            .from()?
+            .first()?
+            .address
+            .as_deref()?
+            .eq_ignore_ascii_case(sender)
+    {
+        return None;
+    }
     let author = message
         .from()
         .and_then(|address| address.first())
@@ -264,6 +296,51 @@ pub fn config_from_value(value: &Value) -> Result<EmailAccountConfig, EmailError
     Ok(config)
 }
 
+fn search_criteria(config: &EmailAccountConfig, start: u32) -> String {
+    let mut query = format!("UID {start}:*");
+    if !config.tag.is_empty() {
+        query.push_str(&format!(" KEYWORD {}", config.tag));
+    }
+    if !config.sender.is_empty() {
+        query.push_str(&format!(" FROM \"{}\"", config.sender));
+    }
+    query
+}
+
+pub fn validate_filters(folders: &[String], sender: &str, tag: &str) -> Result<(), EmailError> {
+    if !sender.is_empty()
+        && (sender.len() > 254
+            || !sender.is_ascii()
+            || !sender.split_once('@').is_some_and(|(local, host)| {
+                !local.is_empty() && !host.is_empty() && !host.contains('@')
+            })
+            || sender
+                .bytes()
+                .any(|b| !b.is_ascii_graphic() || matches!(b, b'"' | b'\\')))
+    {
+        return Err(EmailError::InvalidConfig(
+            "Use one sender email address".into(),
+        ));
+    }
+    if tag.len() > 128
+        || tag
+            .bytes()
+            .any(|b| !b.is_ascii_graphic() || b"(){%*\"\\]".contains(&b))
+    {
+        return Err(EmailError::InvalidConfig("Use one IMAP keyword".into()));
+    }
+    if folders.len() > 32
+        || folders.iter().any(|s| {
+            s.trim().is_empty() || s.chars().count() > 200 || s.chars().any(char::is_control)
+        })
+    {
+        return Err(EmailError::InvalidConfig(
+            "Choose up to 32 valid folders".into(),
+        ));
+    }
+    Ok(())
+}
+
 fn validate_config(config: &EmailAccountConfig) -> Result<(), EmailError> {
     if config.host.trim().is_empty()
         || config.username.trim().is_empty()
@@ -273,8 +350,7 @@ fn validate_config(config: &EmailAccountConfig) -> Result<(), EmailError> {
             "host, username, and password secret are required".into(),
         ));
     }
-    selected_folders(config)?;
-    Ok(())
+    validate_filters(&selected_folders(config)?, &config.sender, &config.tag)
 }
 
 fn selected_folders(config: &EmailAccountConfig) -> Result<Vec<String>, EmailError> {
@@ -329,6 +405,15 @@ mod tests {
     #[test]
     fn parses_newsletter_mime_and_stable_identity() {
         let raw = b"From: Curator <news@example.test>\r\nSubject: Weekly picks\r\nMessage-ID: <week-1@example.test>\r\nDate: Sun, 17 Aug 2026 10:00:00 +0000\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<h1>Weekly picks</h1><p><a href=\"https://a.test/one\">One</a></p><p><a href=\"https://b.test/two\">Two</a></p><p><a href=\"https://c.test/three\">Three</a></p>";
+        let config = config_from_value(&json!({"host":"imap.example.org","username":"me","passwordSecretId":"id","tag":"News","sender":"News@example.test"})).unwrap();
+        assert_eq!(
+            search_criteria(&config, 7),
+            r#"UID 7:* KEYWORD News FROM "News@example.test""#
+        );
+        assert!(validate_filters(&[], "", "Tag OR ALL").is_err());
+        assert!(validate_filters(&[], "a@b\r\nBAD", "").is_err());
+        assert!(filtered_message(raw, 42, "INBOX", "other@example.test").is_none());
+        assert!(filtered_message(raw, 42, "INBOX", &config.sender).is_some());
         let item = parse_message(raw, 42, "INBOX").unwrap();
         assert_eq!(item.external_id, "week-1@example.test");
         assert_eq!(item.author.as_deref(), Some("Curator"));

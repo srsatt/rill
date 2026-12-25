@@ -452,11 +452,18 @@ async fn api_source_delivery(
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SourceSummaryRequest {
+    enabled: bool,
+    card_types: Option<Vec<String>>,
+}
+
 async fn api_source_summary_enabled(
     State(state): State<AppState>,
     Path(source_id): Path<String>,
     headers: HeaderMap,
-    Json(request): Json<SourceEnabledRequest>,
+    Json(request): Json<SourceSummaryRequest>,
 ) -> Response {
     let principal = match api_setup_principal(&state, &headers).await {
         Ok(principal) => principal,
@@ -465,7 +472,7 @@ async fn api_source_summary_enabled(
     let ingestion = state.ingestion.clone();
     let user_id = principal.user.id;
     let is_admin = principal.user.role == Role::Admin;
-    match tokio::task::spawn_blocking(move || ingestion.set_source_summary_enabled(&source_id, &user_id, is_admin, request.enabled)).await {
+    match tokio::task::spawn_blocking(move || ingestion.set_source_summary_enabled(&source_id, &user_id, is_admin, request.enabled, request.card_types.as_deref())).await {
         Ok(Ok(())) => StatusCode::NO_CONTENT.into_response(),
         Ok(Err(error)) => ingestion_error(error),
         Err(failure) => {
@@ -583,76 +590,6 @@ async fn api_remove_source(
     }
 }
 
-async fn api_create_email_source(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Json(request): Json<CreateEmailSourceRequest>,
-) -> Response {
-    let principal = match api_setup_principal(&state, &headers).await {
-        Ok(principal) => principal,
-        Err(response) => return response,
-    };
-    if request.poll_interval_seconds < 60
-        || request.password.is_empty()
-        || request.host.trim().is_empty()
-        || request.username.trim().is_empty()
-    {
-        return api_error(StatusCode::BAD_REQUEST, "invalid email source");
-    }
-    let Some(secrets) = state.secrets.clone() else {
-        return api_error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "encrypted secret storage is not configured",
-        );
-    };
-    let ingestion = state.ingestion.clone();
-    let user_id = principal.user.id;
-    let password = Zeroizing::new(request.password);
-    let result = tokio::task::spawn_blocking(move || {
-        let secret_id = secrets
-            .put(Some(&user_id), "email-password", password.as_bytes())
-            .map_err(|error| error.to_string())?;
-        let config = serde_json::json!({
-            "host": request.host,
-            "port": request.port,
-            "username": request.username,
-            "mailbox": request.mailbox,
-            "folders": request.folders,
-            "markAsRead": request.mark_as_read,
-            "passwordSecretId": secret_id,
-            "pollIntervalSeconds": request.poll_interval_seconds,
-            "enabled": true,
-        });
-        match ingestion.register_email_source(&request.name, &user_id, &config, request.delivery_mode) {
-            Ok(registration) => Ok(SourceRegistrationResponse {
-                id: registration.id,
-                visibility_scope: registration.visibility_scope,
-            }),
-            Err(error) => {
-                let _ = secrets.delete(&secret_id);
-                Err(error.to_string())
-            }
-        }
-    })
-    .await;
-    match result {
-        Ok(Ok(registration)) => no_store((StatusCode::CREATED, Json(registration)).into_response()),
-        Ok(Err(failure)) => {
-            error!(error = %failure, "email source registration failed");
-            api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "email source registration unavailable",
-            )
-        }
-        Err(failure) => {
-            error!(error = %failure, "email source registration task failed");
-            api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "email source registration unavailable",
-            )
-        }
-    }
-}
 #[derive(Deserialize)]
 struct RenameSourceRequest { name: String }
 

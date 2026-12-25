@@ -34,11 +34,25 @@ test("LLM discovery links to the API documentation", async ({ request }) => {
   expect(index.headers()["content-type"]).toContain("text/plain");
   const indexText = await index.text();
   expect(indexText).toContain("[API guide](docs/api.md)");
+  expect(indexText).toContain("[OpenAPI document](docs/openapi.yaml)");
+  for (const route of ["GET /email-connections", "POST /email-connections", "DELETE /email-connections/{id}",
+    "POST /sources/email", "POST /sources/{source_id}/summary-enabled", "POST /sources/{source_id}/preview",
+    "GET /streams/{slug}/feed", "POST /stories/{story_id}/feedback"]) {
+    expect(indexText).toContain(route);
+  }
   const guide = await request.get("/docs/api.md");
   expect(guide.ok()).toBe(true);
   expect(guide.headers()["content-type"]).toContain("text/markdown");
-  expect(await guide.text()).toContain("POST /api/v1/auth/login");
-  expect((await request.get("/docs/openapi.yaml")).ok()).toBe(true);
+  const guideText = await guide.text();
+  expect(guideText).toContain("POST /api/v1/auth/login");
+  const spec = await request.get("/docs/openapi.yaml");
+  expect(spec.ok()).toBe(true);
+  const yaml = await spec.text();
+  for (const field of ["connectionId", "emailFilters", "cardTypes", "presentation", "unread", "markRead"]) {
+    expect(indexText).toContain(field);
+    expect(guideText).toContain(field);
+    expect(yaml).toContain(field);
+  }
 });
 
 test("device pairing code is single-use and token is revocable", async ({ page }) => {
@@ -156,6 +170,7 @@ test("reader language and source summary settings persist", async ({ page }) => 
   await page.locator("#source-dialog-close").click();
   await page.locator(".source-row").filter({ hasText: "Karpathy" }).click();
   await page.getByRole("tab", { name: "AI", exact: true }).click();
+  await page.getByLabel("Bilingual", { exact: true }).uncheck();
   await page.getByLabel("Generate AI summaries").uncheck();
   await page.getByRole("button", { name: "Save summary setting" }).click();
   await expect(page.locator("#source-panel-AI [role=status]").first()).toHaveText("Saved.");
@@ -163,9 +178,47 @@ test("reader language and source summary settings persist", async ({ page }) => 
   await page.locator(".source-row").filter({ hasText: "Karpathy" }).click();
   await page.getByRole("tab", { name: "AI", exact: true }).click();
   await expect(page.getByLabel("Generate AI summaries")).not.toBeChecked();
+  await expect(page.getByLabel("Bilingual", { exact: true })).not.toBeChecked();
+  await expect(page.getByLabel("Markdown", { exact: true })).toBeChecked();
   await page.getByRole("tab", { name: "General" }).click();
   page.once("dialog", (dialog) => void dialog.accept());
   await page.locator("#source-manager-detail").getByRole("button", { name: "Remove" }).click();
+});
+
+test("one saved mailbox supplies two independent email sources", async ({ page }) => {
+  await loginFreshReader(page);
+  await page.goto("/sources");
+  const connect = page.locator("#email-connect");
+  const source = page.locator("#email-create");
+  for (const name of ["Weekly science", "Daily news"]) {
+    await page.getByRole("button", { name: "Add source" }).click();
+    await page.getByLabel("Source type").selectOption("email");
+    if (name === "Weekly science") {
+      await expect(source).toBeHidden();
+      await connect.locator("[name=host]").fill("127.0.0.1");
+      await connect.locator("[name=port]").fill("1");
+      await connect.locator("[name=username]").fill("reader@example.org");
+      await connect.locator("[name=password]").fill("test-only-password");
+      await connect.locator("button[type=submit]").click();
+    }
+    await expect(source).toBeVisible();
+    await expect(connect).toBeHidden();
+    await expect(source.locator("[name=connectionId] option")).toHaveCount(1);
+    await source.locator("[name=name]").fill(name);
+    await source.locator("[name=folders]").fill("INBOX, Reports");
+    await source.locator("[name=sender]").fill("news@example.org");
+    await source.locator("[name=tag]").fill(name.split(" ")[0]);
+    await source.locator("button[type=submit]").click();
+    await page.locator(".source-row").filter({ hasText: name }).click();
+    await expect(page.locator("#source-panel-General")).toContainText("INBOX, Reports · From news@example.org · Keyword “" + name.split(" ")[0] + "”");
+    await page.locator("#source-dialog-close").click();
+  }
+  const connections = await (await page.request.get("/api/v1/email-connections")).json();
+  expect(connections).toEqual([{ id: expect.any(String), username: "reader@example.org", host: "127.0.0.1", port: 1, sources: 2 }]);
+  const csrf = (await page.context().cookies()).find(cookie => cookie.name === "rill_csrf")!.value;
+  const removal = await page.request.delete("/api/v1/email-connections/" + connections[0].id,
+    { headers: { origin: new URL(page.url()).origin, "x-csrf-token": csrf } });
+  expect(removal.status()).toBe(409);
 });
 
 test("authenticated Solid feed hydrates in place", async ({ page }) => {
@@ -392,6 +445,13 @@ test("single-article digest commentary appears in both readers", async ({ page }
   await page.getByRole("textbox", { name: "Processing instructions", exact: true }).fill("Mention the main result.");
   await page.getByRole("button", { name: "Try prompt" }).click();
   await expect(page.locator(".prompt-preview [role=status]")).toContainText(/Included|Filtered out/);
+  await page.getByLabel("Plain text", { exact: true }).uncheck();
+  await expect(page.locator(".prompt-preview [role=status]")).toBeEmpty();
+  const draft = page.waitForRequest(request => request.url().endsWith("/preview"));
+  await page.getByRole("button", { name: "Try prompt" }).click();
+  expect((await draft).postDataJSON().cardTypes).toEqual(["entity", "markdown", "bilingual", "image"]);
+  await expect(page.locator(".prompt-preview [role=status]")).toContainText(/Included|Filtered out/);
+  await expect(page.locator(".prompt-preview [role=status]")).not.toContainText('"kind": "text"');
   await page.locator("#source-dialog-close").click();
   await page.locator(".source-row").filter({ hasText: "Curated test" }).click();
   await expect(page.getByLabel("Show images in articles")).toBeChecked();
@@ -488,7 +548,13 @@ test("large Reader digests paginate and mobile swipes save feedback with read st
   }
   await page.getByRole("button", { name: "Unread", exact: true }).click();
   await expect(page.locator("[data-story-list]")).toHaveAttribute("data-unread", "true");
-  await expect(page.getByRole("button", { name: "Deck", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Deck", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const unreadRated = await swipe(-1);
+  await expect(unreadRated).toBeHidden();
+  const saved = await (await page.request.get("/api/v1/stories/" + await unreadRated.getAttribute("data-story-id"))).json();
+  expect(saved).toMatchObject({ read: true, explicitFeedback: "dislike" });
+  await expect(page.locator("[data-current]:visible")).toHaveCount(1);
+  await page.getByRole("button", { name: "List", exact: true }).click();
   const untouched = await swipe(1);
   await expect(untouched).toBeVisible();
   await expect(untouched).toHaveAttribute("data-read", "false");

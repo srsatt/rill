@@ -4,6 +4,8 @@ import { api, node } from "./shared/forms";
 import { digestSettings } from "./shared/digest-settings";
 interface SourceView {
   id: string; kind: string; name: string; visibility: string; audience: string; enabled: boolean;
+  cardTypes: string[];
+  emailFilters?: { folders: string[]; sender?: string; tag?: string };
   showImages: boolean; editable: boolean; deliveryMode: string; processingPrompt: string; summaryEnabled: boolean;
   lastSuccessAt: number | null; consecutiveFailures: number; lastErrorMessage: string | null;
 }
@@ -92,6 +94,10 @@ function sourceDetail(source: SourceView, reload: () => Promise<void>): HTMLElem
   heading.append(node("strong", source.name), node("span", source.kind));
   if (!source.editable) detail.append(heading);
   detail.append(node("p", `${sourceHealth(source)} · ${source.visibility} · ${source.enabled ? "Enabled" : "Disabled"}`));
+  if (source.emailFilters) {
+    const { folders, sender, tag } = source.emailFilters;
+    detail.append(node("p", [folders.join(", "), sender && "From " + sender, tag && "Keyword “" + tag + "”"].filter(Boolean).join(" · ")));
+  }
   if (source.kind === "push" && source.editable) {
     const label = node("label", "POST URL"); label.className = "source-post-url";
     const url = node("input"); url.readOnly = true; url.value = new URL(`/api/v1/sources/push/${source.id}`, window.location.origin).href;
@@ -199,16 +205,42 @@ function sourceDetail(source: SourceView, reload: () => Promise<void>): HTMLElem
     const summaryEnabled = node("input"); summaryEnabled.type = "checkbox";
     summaryEnabled.name = "summaryEnabled"; summaryEnabled.checked = source.summaryEnabled;
     summaryLabel.append(summaryEnabled, document.createTextNode(" Generate AI summaries"));
-    const summarySave = node("button", "Save summary setting"); summarySave.type = "submit"; summarySave.hidden = true;
-    summaryEnabled.addEventListener("change", () => { summarySave.hidden = summaryEnabled.checked === source.summaryEnabled; summaryStatus.textContent = ""; });
+    const types = node("fieldset");
+    types.className = "source-card-types";
+    types.append(node("legend", "Card types"));
+    for (const [kind, title] of Object.entries({
+      entity: "Entity", text: "Plain text", markdown: "Markdown", bilingual: "Bilingual", image: "Image and text",
+    })) {
+      const label = node("label", title);
+      label.className = "checkbox-label";
+      const choice = node("input");
+      choice.type = "checkbox";
+      choice.value = kind;
+      choice.checked = source.cardTypes.includes(kind);
+      label.prepend(choice);
+      types.append(label);
+    }
+    const cardTypes = () => Array.from(types.querySelectorAll<HTMLInputElement>("input:checked"), input => input.value);
+    const hint = node("small", "AI chooses one of these layouts for each story. For bilingual cards, specify a translation language below. Images still require permission in General.");
+    const summarySave = node("button", "Save summary settings"); summarySave.type = "submit"; summarySave.hidden = true;
+    summaryForm.addEventListener("change", () => {
+      const selected = cardTypes();
+      summarySave.hidden = summaryEnabled.checked === source.summaryEnabled &&
+        selected.length === source.cardTypes.length && selected.every(kind => source.cardTypes.includes(kind));
+      summarySave.disabled = !selected.length;
+      summaryStatus.textContent = selected.length ? "" : "Choose at least one card type.";
+    });
     const summaryStatus = node("span"); summaryStatus.role = "status";
-    summaryForm.append(summaryLabel, summarySave, summaryStatus);
+    summaryForm.append(summaryLabel, types, hint, summarySave, summaryStatus);
     summaryForm.addEventListener("submit", async (event) => {
-      event.preventDefault(); summarySave.disabled = summaryEnabled.disabled = true;
+      event.preventDefault();
+      const selected = cardTypes();
+      if (!selected.length) return;
+      summarySave.disabled = summaryEnabled.disabled = types.disabled = true;
       const response = await jsonMutation(`/api/v1/sources/${source.id}/summary-enabled`,
-        { enabled: summaryEnabled.checked }, "Summary setting could not be saved.");
-      if (response) { source.summaryEnabled = summaryEnabled.checked; summarySave.hidden = true; summaryEnabled.focus(); }
-      summarySave.disabled = summaryEnabled.disabled = false;
+        { enabled: summaryEnabled.checked, cardTypes: selected }, "Summary setting could not be saved.");
+      if (response) { source.cardTypes = selected; source.summaryEnabled = summaryEnabled.checked; summarySave.hidden = true; summaryEnabled.focus(); }
+      summarySave.disabled = summaryEnabled.disabled = types.disabled = false;
       summaryStatus.textContent = response ? "Saved." : "";
     });
     const field = node("div"); field.className = "source-processing-field";
@@ -235,7 +267,7 @@ function sourceDetail(source: SourceView, reload: () => Promise<void>): HTMLElem
       if (response) source.processingPrompt = draft.trim();
       status.textContent = response ? "Saved. Existing items queued for reprocessing." : "";
     });
-    const preview = promptPreview(source.id, prompt);
+    const preview = promptPreview(source.id, prompt, types, cardTypes);
     ai.addEventListener("click", preview.load);
     ai.addEventListener("focus", () => { if (!settings.hidden) preview.load(); });
     settings.append(summaryForm, field, save, status, preview.panel);
@@ -469,11 +501,71 @@ export function activateSources(): void {
     if (response.ok) { opmlForm.reset(); await reload(); } else report("OPML import failed.");
   });
 
-  if (emailForm instanceof HTMLFormElement) emailForm.addEventListener("submit", async (event) => {
-    event.preventDefault(); const data = new FormData(emailForm);
-    const folders = String(data.get("folders") ?? "INBOX").split(",").map((value) => value.trim()).filter(Boolean);
-    if (await jsonMutation("/api/v1/sources/email", { name: data.get("name"), deliveryMode: data.get("deliveryMode"), host: data.get("host"), port: Number(data.get("port")), username: data.get("username"), password: data.get("password"), folders, mailbox: folders[0] ?? "INBOX", markAsRead: data.get("markAsRead") === "on", pollIntervalSeconds: 900 }, "Mailbox could not be added.")) { emailForm.reset(); await reload(); }
-  });
+  const connect = document.querySelector<HTMLFormElement>("#email-connect");
+  if (emailForm instanceof HTMLFormElement && connect) {
+    const mailbox = emailForm.querySelector("select")!;
+    const cancel = connect.querySelector<HTMLButtonElement>("#email-cancel")!;
+    const remove = emailForm.querySelector<HTMLButtonElement>("#email-remove")!;
+    const showConnection = (adding: boolean) => {
+      connect.hidden = !adding;
+      emailForm.hidden = adding;
+      cancel.hidden = !mailbox.options.length;
+      if (!adding) connect.reset();
+    };
+    const updateRemove = () => { remove.hidden = mailbox.selectedOptions[0]?.dataset.used !== "false"; };
+    const loadConnections = async (id = mailbox.value) => {
+      const response = await api("/api/v1/email-connections").catch(() => null);
+      if (!response?.ok) { report("Could not load email connections."); return; }
+      const accounts: { id: string; username: string; host: string; port: number; sources: number }[] = await response.json();
+      mailbox.replaceChildren(...accounts.map(account => {
+        const option = new Option(account.username + " · " + account.host + ":" + account.port, account.id);
+        option.dataset.used = String(account.sources > 0);
+        return option;
+      }));
+      if (accounts.some(account => account.id === id)) mailbox.value = id;
+      updateRemove();
+      showConnection(!accounts.length);
+    };
+    methodSelect.addEventListener("change", () => { if (methodSelect.value === "email") void loadConnections(); });
+    mailbox.addEventListener("change", updateRemove);
+    dialog.addEventListener("close", () => connect.reset());
+    emailForm.querySelector("#email-add")!.addEventListener("click", () => showConnection(true));
+    cancel.addEventListener("click", () => showConnection(false));
+    remove.addEventListener("click", async () => {
+      if (!mailbox.value || !confirm("Remove this unused connection and its saved password?")) return;
+      const response = await api("/api/v1/email-connections/" + mailbox.value, {method: "DELETE"});
+      if (!response.ok) report("Cannot remove a connection used by a source.");
+      await loadConnections();
+    });
+    connect.addEventListener("submit", async event => {
+      event.preventDefault();
+      const data = new FormData(connect);
+      const submit = connect.querySelector<HTMLButtonElement>("button[type=submit]")!;
+      submit.disabled = true;
+      const response = await jsonMutation("/api/v1/email-connections", {
+        host: data.get("host"), port: Number(data.get("port")), username: data.get("username"), password: data.get("password"),
+      }, "Could not save this IMAP connection.");
+      submit.disabled = false;
+      if (response) {
+        connect.reset();
+        await loadConnections((await response.json()).id);
+        emailForm.querySelector<HTMLInputElement>("input[name=name]")?.focus();
+      }
+    });
+    emailForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      const data = new FormData(emailForm);
+      const folders = String(data.get("folders")).split(",").map(value => value.trim());
+      const submit = emailForm.querySelector<HTMLButtonElement>("button[type=submit]")!;
+      submit.disabled = true;
+      const response = await jsonMutation("/api/v1/sources/email", {
+        connectionId: mailbox.value, name: data.get("name"), deliveryMode: data.get("deliveryMode"),
+        sender: data.get("sender"), tag: data.get("tag"), folders, markAsRead: data.has("markAsRead"),
+      }, "Check the selected mailbox, folders, sender and IMAP keyword.");
+      submit.disabled = false;
+      if (response) { emailForm.reset(); dialog.close(); await reload(); }
+    });
+  }
 
   if (telegramSourceForm instanceof HTMLFormElement) telegramSourceForm.addEventListener("submit", async (event) => {
     event.preventDefault();

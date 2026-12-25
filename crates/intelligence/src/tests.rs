@@ -244,6 +244,19 @@ mod tests {
             params![user_id, document_id], |row| row.get(0)
         )).unwrap();
         assert_eq!(card, text);
+        pool.with_connection(|db| db.execute_batch(r#"
+            INSERT INTO source_instances(id,definition_id,name,visibility,visibility_scope,audience,card_types)
+                VALUES ('feed','builtin:telegram','News','public','public','global','["markdown"]');
+            UPDATE document_curators SET source_instance_id='feed' WHERE curator_id='feed';
+        "#)).unwrap();
+        service.process_summary(&document_id).await.unwrap();
+        let suppressed: bool = pool.with_connection(|db| db.query_row(
+            "SELECT p.card_json IS NULL AND s.card_json IS NULL AND p.summary_text=?3
+             FROM user_document_presentations p JOIN summaries s ON s.entity_id=p.document_id
+             WHERE p.user_id=?1 AND p.document_id=?2",
+            params![user_id, document_id, text], |row| row.get(0)
+        )).unwrap();
+        assert!(suppressed);
     }
 
     #[tokio::test]

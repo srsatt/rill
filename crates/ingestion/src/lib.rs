@@ -71,6 +71,9 @@ pub struct SearchHit {
 pub struct SourceView {
     pub delivery_mode: String,
     pub show_images: bool,
+    pub card_types: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub email_filters: Option<serde_json::Value>,
     pub id: String,
     pub kind: String,
     pub name: String,

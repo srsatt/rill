@@ -2,7 +2,7 @@ import { api, node } from "./forms";
 
 interface Sample { id: string; title: string; text: string; url: string | null }
 
-export function promptPreview(sourceId: string, prompt: HTMLTextAreaElement) {
+export function promptPreview(sourceId: string, prompt: HTMLTextAreaElement, types: HTMLFieldSetElement, cardTypes: () => string[]) {
   const panel = node("section");
   panel.className = "prompt-preview";
   const label = node("label", "Raw item");
@@ -15,7 +15,7 @@ export function promptPreview(sourceId: string, prompt: HTMLTextAreaElement) {
   run.disabled = true;
   const result = node("div");
   result.role = "status";
-  const hint = node("small", "Sends this item and the draft instructions to your summary model. Nothing is saved.");
+  const hint = node("small", "Sends this item and your draft instructions and card choices to your summary model. Nothing is saved.");
   panel.append(node("h3", "Playground"), label, raw, hint, run, result);
   const request = (body: object) => api(`/api/v1/sources/${sourceId}/preview`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
@@ -29,6 +29,7 @@ export function promptPreview(sourceId: string, prompt: HTMLTextAreaElement) {
     raw.textContent = item?.text || item?.url || item?.title || "";
   };
   prompt.addEventListener("input", invalidate);
+  types.addEventListener("change", invalidate);
   select.addEventListener("change", display);
   const load = async () => {
     if (select.disabled) return;
@@ -49,11 +50,13 @@ export function promptPreview(sourceId: string, prompt: HTMLTextAreaElement) {
     } catch { select.disabled = false; result.textContent = "Could not load items. Reopen the AI tab to retry."; }
   };
   run.addEventListener("click", async () => {
+    const selected = cardTypes();
+    if (!selected.length) { result.textContent = "Choose at least one card type."; return; }
     const current = version;
     run.disabled = true;
     result.textContent = "Trying instructions…";
     try {
-      const response = await request({ itemId: select.value, prompt: prompt.value });
+      const response = await request({ itemId: select.value, prompt: prompt.value, cardTypes: selected });
       const data = await response.json();
       if (current !== version) return;
       if (!response.ok) {
@@ -62,6 +65,7 @@ export function promptPreview(sourceId: string, prompt: HTMLTextAreaElement) {
       }
       result.replaceChildren(node("strong", data.include ? "Included" : "Filtered out"),
         node("p", data.summary), node("small", data.tags.join(" · ")));
+      if (data.presentation) result.append(node("pre", JSON.stringify(data.presentation, null, 2)));
     } catch {
       if (current === version) result.textContent = "Could not run the prompt. Try again.";
     } finally { run.disabled = false; }
