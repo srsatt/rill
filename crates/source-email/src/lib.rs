@@ -80,6 +80,17 @@ pub struct ImapEmailGateway {
     maximum_message_bytes: usize,
 }
 
+fn imap_tls_connector() -> Result<TlsConnector, EmailError> {
+    let roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    let provider = rustls::crypto::aws_lc_rs::default_provider();
+    let config = ClientConfig::builder_with_provider(Arc::new(provider))
+        .with_safe_default_protocol_versions()
+        .map_err(|error| EmailError::Imap(error.to_string()))?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Ok(TlsConnector::from(Arc::new(config)))
+}
+
 impl ImapEmailGateway {
     pub fn new(secrets: SecretStore, timeout: Duration, maximum_message_bytes: usize) -> Self {
         Self {
@@ -104,12 +115,7 @@ impl ImapEmailGateway {
         let tcp = TcpStream::connect((config.host.as_str(), config.port))
             .await
             .map_err(|error| EmailError::Imap(error.to_string()))?;
-        let roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        let tls = TlsConnector::from(Arc::new(
-            ClientConfig::builder()
-                .with_root_certificates(roots)
-                .with_no_client_auth(),
-        ));
+        let tls = imap_tls_connector()?;
         let server_name = ServerName::try_from(config.host.clone())
             .map_err(|_| EmailError::InvalidConfig("invalid TLS server name".into()))?;
         let stream = tls
@@ -401,6 +407,11 @@ const fn enabled() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn imap_tls_works_with_both_rustls_providers_enabled() {
+        imap_tls_connector().expect("IMAP must select its own TLS provider");
+    }
 
     #[test]
     fn parses_newsletter_mime_and_stable_identity() {

@@ -21,3 +21,7 @@ tokio.workspace = true
 tokio-rustls.workspace = true
 webpki-roots.workspace = true
 zeroize.workspace = true
+
+[dev-dependencies]
+# Match the application's combined Rustls features even in standalone email tests.
+rustls = { version = "0.23.37", features = ["ring"] }
