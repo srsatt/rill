@@ -210,8 +210,16 @@ impl IngestionJobHandler {
             }
             JobKind::GenerateSummary => {
                 let payload: DocumentJobPayload = decode(job)?;
-                if let Some(user) = job.payload.get("presentationUser").and_then(serde_json::Value::as_str) {
-                    return self.intelligence.refresh_presentation(&payload.document_id, user).await.map_err(failure);
+                if let Some(user) = job
+                    .payload
+                    .get("presentationUser")
+                    .and_then(serde_json::Value::as_str)
+                {
+                    return self
+                        .intelligence
+                        .refresh_presentation(&payload.document_id, user)
+                        .await
+                        .map_err(failure);
                 }
                 self.intelligence
                     .process_summary(&payload.document_id)

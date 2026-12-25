@@ -15,11 +15,26 @@ use thiserror::Error;
 
 const MIGRATIONS: &[(i64, &str)] = &[
     (1, include_str!("../../../migrations/0001_schema.sql")),
-    (2, include_str!("../../../migrations/0002_source_digests.sql")),
-    (3, include_str!("../../../migrations/0003_digest_delivery.sql")),
-    (4, include_str!("../../../migrations/0004_topic_reading.sql")),
-    (5, include_str!("../../../migrations/0005_content_cards.sql")),
-    (6, include_str!("../../../migrations/0006_source_preferences.sql")),
+    (
+        2,
+        include_str!("../../../migrations/0002_source_digests.sql"),
+    ),
+    (
+        3,
+        include_str!("../../../migrations/0003_digest_delivery.sql"),
+    ),
+    (
+        4,
+        include_str!("../../../migrations/0004_topic_reading.sql"),
+    ),
+    (
+        5,
+        include_str!("../../../migrations/0005_content_cards.sql"),
+    ),
+    (
+        6,
+        include_str!("../../../migrations/0006_source_preferences.sql"),
+    ),
 ];
 
 #[derive(Debug, Error)]

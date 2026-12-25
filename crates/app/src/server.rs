@@ -20,7 +20,9 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use rill_actions::{ActionError, ActionService, CreateHttpAction};
-use rill_auth::{ApiTokenScope, AuthError, AuthService, Principal, ReaderDevice, SessionKind, new_secret};
+use rill_auth::{
+    ApiTokenScope, AuthError, AuthService, Principal, ReaderDevice, SessionKind, new_secret,
+};
 use rill_config::Settings;
 use rill_contracts::{
     AdminPageModel, CuratorPathModel, DigestsPageModel, FeedPageModel, LibraryPageModel,
@@ -327,7 +329,10 @@ pub async fn serve(settings: Settings, pool: DbPool) -> Result<()> {
             post(settings_revoke_reader),
         )
         .route("/reader", get(reader_feed))
-        .route("/reader/digests/{kind}/{digest_id}/finish", post(reader_finish_digest))
+        .route(
+            "/reader/digests/{kind}/{digest_id}/finish",
+            post(reader_finish_digest),
+        )
         .route("/reader/digests", get(reader_digests))
         .route(
             "/reader/digests/{kind}/{digest_id}/read",
@@ -405,7 +410,10 @@ pub async fn serve(settings: Settings, pool: DbPool) -> Result<()> {
             "/api/v1/digest-schedules",
             get(api_digest_schedules).post(api_save_digest_schedule),
         )
-        .route("/api/v1/digest-schedules/interpret", post(api_suggest_digest_schedule))
+        .route(
+            "/api/v1/digest-schedules/interpret",
+            post(api_suggest_digest_schedule),
+        )
         .route(
             "/api/v1/digest-schedules/{schedule_id}",
             delete(api_pause_digest_schedule),
@@ -414,13 +422,19 @@ pub async fn serve(settings: Settings, pool: DbPool) -> Result<()> {
             "/api/v1/digests/{kind}/{digest_id}/read",
             post(api_mark_digest_read),
         )
-        .route("/api/v1/digests/{kind}/{digest_id}/finish", post(api_finish_digest))
+        .route(
+            "/api/v1/digests/{kind}/{digest_id}/finish",
+            post(api_finish_digest),
+        )
         .route("/api/v1/digests", get(api_digest_editions))
         .route("/api/v1/digests/imported", get(api_imported_digests))
         .route("/api/v1/feed", get(api_feed))
         .route("/api/v1/search", get(api_search))
         .route("/api/v1/stream-colors", get(api_stream_colors))
-        .route("/api/v1/streams/{slug}/story-ids", get(api_stream_story_ids))
+        .route(
+            "/api/v1/streams/{slug}/story-ids",
+            get(api_stream_story_ids),
+        )
         .route("/api/v1/streams/{slug}/color", post(api_set_stream_color))
         .route("/api/v1/sources", get(api_sources))
         .route("/api/v1/sources/quick-add", post(api_quick_add_source))
@@ -442,8 +456,14 @@ pub async fn serve(settings: Settings, pool: DbPool) -> Result<()> {
             "/api/v1/sources/rss/opml",
             get(api_export_opml).post(api_import_opml),
         )
-        .route("/api/v1/email-connections", get(api_email_connections).post(api_create_email_connection))
-        .route("/api/v1/email-connections/{id}", delete(api_remove_email_connection))
+        .route(
+            "/api/v1/email-connections",
+            get(api_email_connections).post(api_create_email_connection),
+        )
+        .route(
+            "/api/v1/email-connections/{id}",
+            delete(api_remove_email_connection),
+        )
         .route("/api/v1/sources/email", post(api_create_email_source))
         .route("/api/v1/sources/telegram", post(api_create_telegram_source))
         .route(
@@ -454,9 +474,18 @@ pub async fn serve(settings: Settings, pool: DbPool) -> Result<()> {
         )
         .route("/api/v1/sources/{source_id}/poll", post(api_poll_source))
         .route("/api/v1/sources/{source_id}", delete(api_remove_source))
-        .route("/api/v1/sources/{source_id}/delivery", post(api_source_delivery))
-        .route("/api/v1/sources/{source_id}/preview", post(api_source_preview))
-        .route("/api/v1/sources/{source_id}/images", post(api_source_images))
+        .route(
+            "/api/v1/sources/{source_id}/delivery",
+            post(api_source_delivery),
+        )
+        .route(
+            "/api/v1/sources/{source_id}/preview",
+            post(api_source_preview),
+        )
+        .route(
+            "/api/v1/sources/{source_id}/images",
+            post(api_source_images),
+        )
         .route("/api/v1/sources/{source_id}/name", post(api_rename_source))
         .route(
             "/api/v1/sources/{source_id}/enabled",

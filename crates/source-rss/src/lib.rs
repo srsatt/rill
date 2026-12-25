@@ -552,7 +552,10 @@ mod tests {
             "<content type=\"text\">## News\n\n- One\n- Two",
         );
         let plain = parse_feed(markdown.as_bytes(), &base, 10).unwrap();
-        assert_eq!(plain[0].body_text.as_deref(), Some("## News\n\n- One\n- Two"));
+        assert_eq!(
+            plain[0].body_text.as_deref(),
+            Some("## News\n\n- One\n- Two")
+        );
         assert_eq!(atom[0].external_id, "atom-1");
         assert_eq!(
             atom[0].source_url.as_deref(),

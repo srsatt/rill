@@ -7,7 +7,18 @@ use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 use uuid::Uuid;
 
-type ScheduleRecord = (String, String, String, String, u32, i64, i64, String, bool, Option<String>);
+type ScheduleRecord = (
+    String,
+    String,
+    String,
+    String,
+    u32,
+    i64,
+    i64,
+    String,
+    bool,
+    Option<String>,
+);
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -91,14 +102,25 @@ fn queue_digest(
 }
 
 impl IntelligenceService {
-    pub async fn suggest_digest_cron(&self, user_id: &str, description: &str, timezone: &str) -> Result<(String, i64), IntelligenceError> {
+    pub async fn suggest_digest_cron(
+        &self,
+        user_id: &str,
+        description: &str,
+        timezone: &str,
+    ) -> Result<(String, i64), IntelligenceError> {
         let description = description.trim();
         if description.is_empty() || description.chars().count() > 500 {
-            return Err(IntelligenceError::Invalid("enter a schedule of at most 500 characters".into()));
+            return Err(IntelligenceError::Invalid(
+                "enter a schedule of at most 500 characters".into(),
+            ));
         }
         next_digest_time("0 8 * * *", timezone, unix_now())?;
-        if self.user_preferences(user_id)?.ai_free_mode || self.summary.identity().provider == "rill-local" {
-            return Err(IntelligenceError::Invalid("AI scheduling is unavailable; enter a cron schedule".into()));
+        if self.user_preferences(user_id)?.ai_free_mode
+            || self.summary.identity().provider == "rill-local"
+        {
+            return Err(IntelligenceError::Invalid(
+                "AI scheduling is unavailable; enter a cron schedule".into(),
+            ));
         }
         let request = rill_model_api::SummaryRequest {
             title: "Convert a recurring schedule to cron".into(), source: None, author: None, canonical_url: None, language: None,
@@ -106,15 +128,25 @@ impl IntelligenceService {
             card_input: None,
             custom_instruction: Some("Return only one five-field cron expression for this recurring schedule. Do not include markdown, explanation, seconds, or a time zone. If ambiguous, return INVALID.".into()),
         };
-        let result = tokio::time::timeout(std::time::Duration::from_secs(20), self.summary.summarize(request)).await
-            .map_err(|_| IntelligenceError::Invalid("AI scheduling timed out; enter a cron schedule".into()))??;
+        let result = tokio::time::timeout(
+            std::time::Duration::from_secs(20),
+            self.summary.summarize(request),
+        )
+        .await
+        .map_err(|_| {
+            IntelligenceError::Invalid("AI scheduling timed out; enter a cron schedule".into())
+        })??;
         let cron = result.text.trim();
         let next = next_digest_time(cron, timezone, unix_now())?;
         Ok((cron.to_owned(), next))
     }
     /// Finishing the headlines leaves every story's read state unchanged.
     pub fn set_digest_finished(
-        &self, user_id: &str, kind: &str, digest_id: &str, finished: bool,
+        &self,
+        user_id: &str,
+        kind: &str,
+        digest_id: &str,
+        finished: bool,
     ) -> Result<(), IntelligenceError> {
         let mut connection = self.pool.connection()?;
         let tx = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
@@ -125,7 +157,9 @@ impl IntelligenceService {
             "source" => "SELECT EXISTS(SELECT 1 FROM imported_digest_parents WHERE id=?1 AND user_id=?2)",
             _ => return Err(IntelligenceError::NotFound),
         };
-        if !tx.query_row(visible, params![digest_id, user_id], |row| row.get::<_, bool>(0))? {
+        if !tx.query_row(visible, params![digest_id, user_id], |row| {
+            row.get::<_, bool>(0)
+        })? {
             return Err(IntelligenceError::NotFound);
         }
         let sql = if finished {
@@ -197,21 +231,40 @@ impl IntelligenceService {
             return Err(IntelligenceError::Invalid("choose a topic stream".into()));
         }
         let stream = self.load_stream(user_id, slug)?;
-        self.save_schedule(user_id, Some((stream.id, stream.slug, stream.name)), None, cron, timezone, top_n)
+        self.save_schedule(
+            user_id,
+            Some((stream.id, stream.slug, stream.name)),
+            None,
+            cron,
+            timezone,
+            top_n,
+        )
     }
 
     pub fn save_source_digest_schedule(
-        &self, user_id: &str, source_id: &str, cron: &str, timezone: &str, top_n: u32,
+        &self,
+        user_id: &str,
+        source_id: &str,
+        cron: &str,
+        timezone: &str,
+        top_n: u32,
     ) -> Result<DigestScheduleView, IntelligenceError> {
         self.save_schedule(user_id, None, Some(source_id), cron, timezone, top_n)
     }
 
     fn save_schedule(
-        &self, user_id: &str, stream: Option<(String, String, String)>, source_id: Option<&str>,
-        cron: &str, timezone: &str, top_n: u32,
+        &self,
+        user_id: &str,
+        stream: Option<(String, String, String)>,
+        source_id: Option<&str>,
+        cron: &str,
+        timezone: &str,
+        top_n: u32,
     ) -> Result<DigestScheduleView, IntelligenceError> {
         if top_n > 50 {
-            return Err(IntelligenceError::Invalid("digest limit must be between 0 and 50".into()));
+            return Err(IntelligenceError::Invalid(
+                "digest limit must be between 0 and 50".into(),
+            ));
         }
         let now = unix_now();
         let next = next_digest_time(cron, timezone, now)?;
@@ -353,7 +406,9 @@ impl IntelligenceService {
             "SELECT ds.user_id,coalesce(s.slug,'all'),ds.cron,ds.timezone,CASE WHEN ds.unlimited=1 THEN 0 ELSE ds.top_n END,ds.window_start,ds.next_run_at,ds.revision,(u.disabled=0 AND (coalesce(s.enabled,0)=1 OR EXISTS (
              SELECT 1 FROM source_access sa WHERE sa.user_id=ds.user_id AND sa.source_instance_id=ds.source_id))),
              ds.source_id FROM digest_schedules ds LEFT JOIN streams s ON s.id=ds.stream_id JOIN users u ON u.id=ds.user_id WHERE ds.id=?1 AND ds.enabled=1", [&payload.schedule_id], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?,row.get(4)?,row.get(5)?,row.get(6)?,row.get(7)?,row.get(8)?,row.get(9)?))).optional())?;
-        let Some((user, slug, cron, timezone, top_n, start, due, revision, active, source_id)) = record else {
+        let Some((user, slug, cron, timezone, top_n, start, due, revision, active, source_id)) =
+            record
+        else {
             return Ok(());
         };
         if due != payload.due_at || revision != payload.revision {
@@ -404,8 +459,18 @@ impl IntelligenceService {
             }
             tx.commit()?;
         }
-        let mut stories =
-            self.rank_stream_window(&user, &slug, if top_n == 0 || source_id.is_some() { usize::MAX } else { 100 }, "digest", Some((start, due)), false)?;
+        let mut stories = self.rank_stream_window(
+            &user,
+            &slug,
+            if top_n == 0 || source_id.is_some() {
+                usize::MAX
+            } else {
+                100
+            },
+            "digest",
+            Some((start, due)),
+            false,
+        )?;
         if let Some(source_id) = &source_id {
             stories.retain(|story| story.source_ids.contains(source_id));
         }
@@ -437,7 +502,11 @@ impl IntelligenceService {
                 stream_slug: slug.clone(),
                 ranking_instruction: stream.ranking_instruction,
                 candidates,
-                result_count: if top_n == 0 { 50 } else { usize::try_from(top_n).unwrap_or(50) },
+                result_count: if top_n == 0 {
+                    50
+                } else {
+                    usize::try_from(top_n).unwrap_or(50)
+                },
                 ui_mode: "digest".into(),
             };
             if let Ok(Ok(response)) =
@@ -467,7 +536,9 @@ impl IntelligenceService {
                 }
             }
         }
-        if top_n != 0 { stories.truncate(top_n as usize); }
+        if top_n != 0 {
+            stories.truncate(top_n as usize);
+        }
         let method = if pending {
             format!("{method}_partial")
         } else {

@@ -254,7 +254,9 @@ impl IntelligenceService {
                 body_text: row.get(3)?,
                 sanitized_html: row.get(4)?,
                 show_images: row.get(12)?,
-                lead_image: row.get::<_,Option<String>>(13)?.and_then(|s| serde_json::from_str(&s).ok()),
+                lead_image: row
+                    .get::<_, Option<String>>(13)?
+                    .and_then(|s| serde_json::from_str(&s).ok()),
                 canonical_url: row.get(5)?,
                 original_url: row.get(6)?,
                 links: Vec::new(),
@@ -373,7 +375,8 @@ impl IntelligenceService {
     ) -> rusqlite::Result<()> {
         let read_version: i64 = transaction.query_row(
             "UPDATE read_state_clock SET version=version+1 WHERE id=1 RETURNING version",
-            [], |row| row.get(0),
+            [],
+            |row| row.get(0),
         )?;
         transaction.execute(
             "INSERT INTO user_story_state(user_id, story_id, selected_document_id, read_at, read_version)

@@ -318,20 +318,50 @@ pub fn article_html(text: &str, stored: Option<&str>, base_url: Option<&str>) ->
     article_with_images(text, stored, base_url, false, None)
 }
 
-pub fn article_with_images(text: &str, stored: Option<&str>, base_url: Option<&str>, images: bool, lead: Option<&(String, String)>) -> String {
+pub fn article_with_images(
+    text: &str,
+    stored: Option<&str>,
+    base_url: Option<&str>,
+    images: bool,
+    lead: Option<&(String, String)>,
+) -> String {
     let mut rendered = article_content(text, stored, base_url, images);
-    if images && !rendered.contains("<img ") && let Some((url, alt)) = lead {
-        let escape = |s: &str| s.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
+    if images
+        && !rendered.contains("<img ")
+        && let Some((url, alt)) = lead
+    {
+        let escape = |s: &str| {
+            s.replace('&', "&amp;")
+                .replace('"', "&quot;")
+                .replace('<', "&lt;")
+        };
         let image = format!(r#"<img src="{}" alt="{}">"#, escape(url), escape(alt));
         rendered.insert_str(0, &sanitize_with_images(&image, base_url, true));
     }
     rendered
 }
 
-fn article_content(text: &str, stored: Option<&str>, base_url: Option<&str>, images: bool) -> String {
+fn article_content(
+    text: &str,
+    stored: Option<&str>,
+    base_url: Option<&str>,
+    images: bool,
+) -> String {
     // Older feed rows can pair a short comments link with the full article text.
     if let Some(html) = stored.filter(|html| clean_content_text(html) == text) {
-        let rich = ["<a ", "<img ", "<strong", "<em>", "<pre", "<code", "<h", "<ul", "<ol", "<table", "<blockquote"];
+        let rich = [
+            "<a ",
+            "<img ",
+            "<strong",
+            "<em>",
+            "<pre",
+            "<code",
+            "<h",
+            "<ul",
+            "<ol",
+            "<table",
+            "<blockquote",
+        ];
         if rich.iter().any(|tag| html.contains(tag)) || html.matches("<p>").count() > 1 {
             return sanitize_with_images(html, base_url, images);
         }
@@ -354,7 +384,10 @@ pub fn render_card_markdown(text: &str) -> String {
         });
     let mut html = String::new();
     html::push_html(&mut html, events);
-    Sanitizer::default().add_tag_attributes("code", ["class"]).clean(&html).to_string()
+    Sanitizer::default()
+        .add_tag_attributes("code", ["class"])
+        .clean(&html)
+        .to_string()
 }
 
 fn markdown_with_images(text: &str, base_url: Option<&str>, images: bool) -> String {
@@ -380,43 +413,44 @@ fn sanitize_with_images(output: &str, base_url: Option<&str>, images: bool) -> S
         .filter(|url| matches!(url.scheme(), "http" | "https"));
     let mut sanitizer = Sanitizer::default();
     sanitizer.tags(
-            [
-                "a",
-                "p",
-                "br",
-                "hr",
-                "strong",
-                "em",
-                "b",
-                "i",
-                "s",
-                "del",
-                "sub",
-                "sup",
-                "h1",
-                "h2",
-                "h3",
-                "h4",
-                "h5",
-                "h6",
-                "pre",
-                "code",
-                "blockquote",
-                "ul",
-                "ol",
-                "li",
-                "table",
-                "thead",
-                "tbody",
-                "tr",
-                "th",
-                "td",
-            ]
-            .into_iter()
-            .collect(),
-        );
+        [
+            "a",
+            "p",
+            "br",
+            "hr",
+            "strong",
+            "em",
+            "b",
+            "i",
+            "s",
+            "del",
+            "sub",
+            "sup",
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+            "pre",
+            "code",
+            "blockquote",
+            "ul",
+            "ol",
+            "li",
+            "table",
+            "thead",
+            "tbody",
+            "tr",
+            "th",
+            "td",
+        ]
+        .into_iter()
+        .collect(),
+    );
     if images {
-        sanitizer.add_tags(["img"])
+        sanitizer
+            .add_tags(["img"])
             .set_tag_attribute_value("img", "referrerpolicy", "no-referrer")
             .set_tag_attribute_value("img", "loading", "lazy")
             .attribute_filter(|tag, attr, value| {
@@ -426,7 +460,8 @@ fn sanitize_with_images(output: &str, base_url: Option<&str>, images: bool) -> S
                 Some(std::borrow::Cow::Borrowed(value))
             });
     }
-    sanitizer.url_schemes(["http", "https", "mailto"].into_iter().collect())
+    sanitizer
+        .url_schemes(["http", "https", "mailto"].into_iter().collect())
         .url_relative(base.map_or(
             ammonia::UrlRelative::Deny,
             ammonia::UrlRelative::RewriteWithBase,
